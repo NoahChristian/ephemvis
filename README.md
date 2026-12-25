@@ -3,22 +3,23 @@
 [![CI](https://github.com/NoahChristian/ephemvis/actions/workflows/ci.yml/badge.svg)](https://github.com/NoahChristian/ephemvis/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/ephemvis.svg)](https://pypi.org/project/ephemvis/)
 [![Python](https://img.shields.io/pypi/pyversions/ephemvis.svg)](https://pypi.org/project/ephemvis/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/NoahChristian/ephemvis/blob/main/LICENSE)
 
 Themeable **SVG rendering** for astrological chart data — the display layer that
 pairs with [openephem](https://github.com/NoahChristian/openephem) (the calculation
-core). ephemvis turns a chart dict into a self-contained chart **wheel** and a
-triangular **aspect grid**.
+core). ephemvis turns a chart dict into self-contained Scalable Vector Graphics (SVG):
+chart wheels and bi-wheels, aspect and synastry grids, profection wheels, time-lord
+timelines, and Vedic squares.
 
 The split is deliberate: **openephem computes, ephemvis draws.** The math core
 stays small and auditable; the visuals can be forked and restyled freely without
-touching (or destabilising) the calculations.
+touching (or destabilizing) the calculations.
 
 ## Install
 
 ```bash
-pip install ephemvis            # pure renderer, zero runtime deps
-pip install ephemvis[compute]   # also pulls openephem to compute charts
+pip install ephemvis              # pure renderer, zero runtime dependencies
+pip install "ephemvis[compute]"   # also installs openephem, with place and time zone lookup
 ```
 
 ## Use
@@ -33,15 +34,30 @@ open("wheel.svg", "w", encoding="utf-8").write(render_svg(chart, theme="prism"))
 open("grid.svg",  "w", encoding="utf-8").write(render_aspect_grid_svg(chart, theme="prism"))
 ```
 
+The first run downloads `de440.bsp`, the planetary data from NASA's Jet Propulsion Laboratory
+(about 120 MB), into the current folder. Looking up a place by name also needs a network
+connection; to avoid that, pass `lat=`, `lon=` and `tz=` instead of `place=`.
+
 `render_svg` and `render_aspect_grid_svg` accept any dict with the openephem
 `ChartResult` shape (`angles`, `cusps`, `bodies`, `aspects`), so **any engine that
 emits that shape can be rendered** — ephemvis has no dependency on how the chart
 was computed.
 
+The time-lord and Vedic charts below need more than the basic chart. Ask openephem for the
+blocks you want; the examples in those sections use these two charts:
+
+```python
+moment = resolve(date=(1990, 5, 15), time=(14, 30), place="New York, NY")
+as_of  = (2026, 6, 3)
+chart  = assemble(moment, profection_as_of=as_of, firdaria_as_of=as_of,
+                  releasing_as_of=as_of, decennials_as_of=as_of)
+vedic  = assemble(moment, zodiac="sidereal", profection_as_of=as_of, vimshottari_as_of=as_of)
+```
+
 ## Profections
 
 Two ways to show profections, both from a chart dict carrying a `profections` block
-(openephem's `assemble()` adds one for a given age/date):
+(openephem's `assemble(..., profection_age=)` or `profection_as_of=` adds one):
 
 **A dedicated wheel** — `render_profection_wheel_svg(chart, theme=…)` draws the
 whole-sign profection wheel: twelve house wedges
@@ -60,11 +76,11 @@ svg = render_profection_wheel_svg(chart, theme="infrared", max_age=83,
 `max_age` sets the final year (the outer ring is always completed: 83 → seven rings
 0–83, 84 → eight rings 0–95). `planets` is `"classical"` (default), `"all"`, or a
 list of body names. `title` sets the top-left heading. Each sign's outer-ring arc is
-tinted with its **Lord of the Year** (domicile-ruler) colour, with two stacked legends
-below (the lord colours, then the age gradient).
+tinted with its **Lord of the Year** (domicile-ruler) color, with two stacked legends
+below (the lord colors, then the age gradient).
 
 Pass **`layout="spiral"`** to unroll the age rings into one continuous expanding coil
-(birth at the centre, one 12-year turn per loop). Because profections are exactly
+(birth at the center, one 12-year turn per loop). Because profections are exactly
 12-periodic, each sign holds the same angle on every turn, so the recurrence reads as
 aligned radial wedges. `layout="annulus"` (concentric rings) is the default.
 
@@ -81,7 +97,7 @@ All whole-sign, counted from the Ascendant.
 
 `render_firdaria_svg(chart, theme=…)` draws the Persian firdaria time-lords as a
 horizontal **timeline** (they're a temporal sequence, not a wheel): a top row of major
-planetary periods and a bottom row of their sub-periods, each segment coloured and
+planetary periods and a bottom row of their sub-periods, each segment colored and
 glyphed by its ruling planet, with the current major/sub outlined and a marker at the
 current age. Needs a `firdaria` block (openephem's `assemble(..., firdaria_as_of=)`).
 
@@ -92,7 +108,7 @@ svg = render_firdaria_svg(chart, theme="dark", max_age=84, title="Firdaria")
 
 `max_age` is the right edge (years). A companion table is trivially built from the same
 `firdaria` block. Planet identity is carried by the glyph (nine categories can't all be
-maximally distinct); colour is a supporting cue.
+maximally distinct); color is a supporting cue.
 
 **Chart style** — `render_firdaria_svg(chart, style="chart")` projects the sequence onto
 the profection wheel instead (band = major lord, glyph = sub lord; the two nodes carried
@@ -103,8 +119,8 @@ coil. Needs a `profections` block alongside the `firdaria` one.
 
 `render_zodiacal_releasing_svg(chart, theme=…)` draws Valens' zodiacal releasing as a
 horizontal **timeline** of nested periods: a top row of level-1 (L1) periods and a bottom
-row of their level-2 (L2) sub-periods. Each band is coloured by the **element** of its
-sign (Fire/Earth/Air/Water — four categories separate cleanly for colour-vision
+row of their level-2 (L2) sub-periods. Each band is colored by the **element** of its
+sign (Fire/Earth/Air/Water — four categories separate cleanly for color-vision
 deficiency) and carries the sign's glyph as the primary identifier. Peak periods (angular
 from the Lot of Fortune) get an ink accent bar; a Loosing-of-the-Bond jump is marked where
 it occurs; the current L1 period is outlined with a marker at the current age. Needs a
@@ -121,7 +137,7 @@ seven Hermetic Lots) and the active L1→L4 path are named in the subtitle; a co
 table is trivially built from the same block.
 
 **Chart style** — `render_zodiacal_releasing_svg(chart, style="chart")` projects releasing
-onto the profection wheel, each cell coloured by its L1 sign's element and glyphed by its
+onto the profection wheel, each cell colored by its L1 sign's element and glyphed by its
 L2 sign (the angularity / peak / loosing-of-the-bond markers stay on the timeline). Add
 `layout="spiral"` for the coil. Needs a `profections` block alongside the
 `zodiacal_releasing` one.
@@ -131,7 +147,7 @@ L2 sign (the angularity / peak / loosing-of-the-bond markers stay on the timelin
 `render_decennials_svg(chart, theme=…)` draws Valens' decennial time-lords as a horizontal
 **timeline**: a top row of the general decennial periods (each a fixed 10 years 9 months)
 and a bottom row of their planetary sub-periods (unequal — each planet's minor years as
-months), coloured and glyphed by ruling planet, with the current general/sub lord outlined
+months), colored and glyphed by ruling planet, with the current general/sub lord outlined
 and a marker at the current age. Needs a `decennials` block (openephem's `assemble(...,
 decennials_as_of=)`).
 
@@ -142,11 +158,11 @@ svg = render_decennials_svg(chart, theme="dark", max_age=76, title="Decennials")
 
 `max_age` is the right edge (years; a full cycle is ~75¼). The starting planet is named in
 the subtitle; a companion table is trivially built from the same block. Planet identity is
-carried by the glyph; colour is a supporting cue.
+carried by the glyph; color is a supporting cue.
 
 **Chart style** — `render_decennials_svg(chart, style="chart")` rolls the decennial Gantt
 onto the profection wheel (band = major lord, glyph = sub lord, radial ticks at the real
-sub-period boundaries, or `sub_style="gradient"` for sub-lord colour slices). Add
+sub-period boundaries, or `sub_style="gradient"` for sub-lord color slices). Add
 `layout="spiral"` for the coil. Needs a `profections` block alongside the `decennials` one.
 
 ## Jyotiṣa (Vedic) charts
@@ -156,24 +172,25 @@ regional styles — `"south"` (South Indian fixed-sign grid), `"north"` (North I
 fixed-house diamond), and `"east"` (East Indian / Bengali fixed-house). Grahas are placed by
 their sidereal rāśi (Rāhu/Ketu included), the Lagna is marked, and each house scales its
 contents so a dense stellium stays inside its cell. Needs a **sidereal** chart
-(`assemble(zodiac="sidereal")`); the same function renders any **vārga** (divisional) chart
-when the chart carries a `varga` block (openephem's `varga_chart()`).
+(`assemble(..., zodiac="sidereal")`). The same function renders any **vārga** (divisional)
+chart: pass it the result of `varga_chart(vedic, 9)`, from `openephem.varga`.
 
 ```python
 from ephemvis import render_vedic_square_svg
-svg = render_vedic_square_svg(chart, style="south", theme="meadow", title="Rāśi")
+svg = render_vedic_square_svg(vedic, style="south", theme="meadow", title="Rāśi")
 ```
 
 `render_vimshottari_svg(chart, style=…, layout=…)` draws the **Vimśottarī daśā** — either a
 horizontal **timeline** (Mahādaśā over Antardaśā, the balance at birth, an as-of marker) or,
 with `style="chart"`, projected onto the shared wheel core (band = Mahādaśā, glyph =
 Antardaśā) as concentric rings (`layout="annulus"`) or an expanding coil (`layout="spiral"`).
-The seven classical lords share the firdaria/decennials theme colours; Rāhu/Ketu carry their
-own. Needs a `vimshottari` block (openephem ≥ 0.2.0's `assemble(..., vimshottari_as_of=)`).
+The seven classical lords share the firdaria/decennials theme colors; Rāhu/Ketu carry their
+own. Needs a `vimshottari` block (openephem's `assemble(..., vimshottari_as_of=)`), and
+`style="chart"` needs a `profections` block alongside it.
 
 ```python
 from ephemvis import render_vimshottari_svg
-svg = render_vimshottari_svg(chart, style="chart", layout="spiral", theme="meadow")
+svg = render_vimshottari_svg(vedic, style="chart", layout="spiral", theme="meadow")
 ```
 
 ## Bi-wheel & synastry
@@ -212,14 +229,15 @@ a cross-aspect list, from any engine that emits the shape.
 
 `render_synastry_grid_svg(inner, outer, cross, …)` is the companion **synastry grid**:
 a rectangular matrix with the inner chart's bodies down the left and the outer chart's
-across the top, each cell showing the cross-aspect between its row and column, coloured
+across the top, each cell showing the cross-aspect between its row and column, colored
 by nature — two folded aspectarians, its gradient falling inward from both corners.
 
 ## Themes
 
 `light`, `dark`, `auto`, and ten modes with a prism-halo ring: the pastels `prism`,
 `twilight`, `aurora`, `opal`, `seafoam`, `meadow`, `dawn` and `blossom`, and the dark-ground
-`infrared` and `ultraviolet`. See `ephemvis.PALETTES`. An unknown name raises `ValueError`.
+`infrared` and `ultraviolet`. `auto` follows the viewer's light or dark setting; the colors
+of the others are in `ephemvis.PALETTES`. An unknown name raises `ValueError`.
 
 Styles and gradient ids are scoped to each SVG, so charts in different themes can be inlined
 on one HTML page.
@@ -227,20 +245,17 @@ on one HTML page.
 ## Embedded glyphs
 
 Every SVG embeds its astrology glyphs, numerals and basic Latin letters as `@font-face`
-data URIs, so these use the same font on any device — no dependence on whatever symbol
-font the viewer happens to have (which was the source of the classic "℞ looks like a
-serif here, a box there" and glyph-overlap problems).
+data URIs, so these use the same font on any device, whatever symbol fonts the viewer has.
 
-The embedded font has no accented letters or typographic punctuation. A title or label that
+The embedded font has no accented letters, dashes or angle quotes. A title or label that
 contains any (`Rāśi`, `Vimśottarī`, the `›` in a releasing path, an accented name) is drawn
 entirely in the viewer's system font, so that text varies between devices.
 
-The glyphs are a curated subset
-of the OFL **Noto** fonts, packaged by the sibling
-[`astroglyphs_2K`](https://github.com/NoahChristian/astroglyphs_2K) toolkit and vendored
-into `ephemvis/_fontdata.py` at build time — so ephemvis still has **zero runtime
-dependencies**. The font data is under the SIL Open Font License 1.1 (see `NOTICE`
-and `LICENSES/OFL.txt`); the code stays MIT.
+The glyphs are a curated subset of the **Noto** fonts, packaged by the
+[`astroglyphs_2K`](https://github.com/NoahChristian/astroglyphs_2K) toolkit. The generated
+`ephemvis/_fontdata.py` is committed, so ephemvis still has **zero runtime dependencies**.
+The font data is under the SIL Open Font License 1.1 (see `NOTICE` and `LICENSES/OFL.txt`);
+the code is under the MIT License.
 
 ## Warnings
 
@@ -250,9 +265,15 @@ default body list includes asteroids, so an install without their kernels would 
 badge on every chart. They remain in `chart["warnings"]`. Pass `show_warnings=False` to
 suppress the badge.
 
+## Titles and labels
+
+Text from the chart dict and `title=` is escaped, so it cannot add markup to the SVG.
+Characters that XML does not allow, such as control characters, are drawn as `�`.
+
 ## The data contract
 
-ephemvis reads the chart dict openephem's `assemble()` returns:
+The keys the wheel and the aspect grid read, all present in what openephem's `assemble()`
+returns. The other charts also need the block named in their section.
 
 ```python
 {
@@ -265,4 +286,4 @@ ephemvis reads the chart dict openephem's `assemble()` returns:
 ```
 
 MIT © 2026 Elizabeth Huston, Ph.D. and Noah Christian, Ph.D.  
-Contact: elpisastrology@gmail.com · elpisastrology.com and noahchristian@gmail.com
+Contact: elpisastrology@gmail.com · elpisastrology.com
