@@ -6,6 +6,13 @@ All notable changes to **ephemvis** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-25
+
+### Fixed
+- The `[compute]` extra now installs openephem with its `geo` extra. Without it the README quick
+  start failed, because looking up `place="New York, NY"` needs the geocoding packages, and named
+  time zones failed on Windows, which has no time zone database unless `tzdata` is installed.
+
 ## [0.7.0] — 2026-12-25
 
 ### Security
