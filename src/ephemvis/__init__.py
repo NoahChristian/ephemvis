@@ -17,7 +17,7 @@ Themes: 'light', 'dark', 'auto', the pastel modes 'prism', 'twilight', 'aurora',
 'ultraviolet' (see PALETTES). An unknown name raises ValueError.
 """
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"
 
 from . import (  # noqa: F401
     aspectgrid,

@@ -6,6 +6,8 @@ All notable changes to **ephemvis** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-25
+
 ### Security
 - **Titles can no longer inject markup.** Quotes were not escaped, so a title such as
   `x" onload="alert(1)` became a live attribute on the `<svg>` element. All renderers now share
