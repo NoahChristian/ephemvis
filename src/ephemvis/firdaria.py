@@ -18,8 +18,10 @@ from __future__ import annotations
 
 from datetime import date as _date
 
+from ._svg import asof_label, font_attr
+from ._svg import esc as _esc
 from .profection_wheel import glyphs_by_year, render_profection_wheel_svg, theme_lord_colors
-from .wheel import PALETTES, SYM_FAMILY, TXT_FAMILY, _warn_badge, font_face_css
+from .wheel import SYM_FAMILY, TXT_FAMILY, _warn_badge, font_face_css, resolve_palette
 
 _SIGNS = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio",
           "Sagittarius", "Capricorn", "Aquarius", "Pisces")
@@ -45,10 +47,6 @@ def _rgb(h):
 def _lum(h):
     a = _rgb(h)
     return 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]
-
-
-def _esc(s):
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _ord(iso: str) -> int:
@@ -152,7 +150,7 @@ def render_firdaria_svg(chart: dict, *, theme: str = "light", max_age: float = 8
                             show_warnings=show_warnings)
     if style != "timeline":
         raise ValueError("style must be 'timeline' or 'chart'")
-    pal = PALETTES.get("light" if theme == "auto" else theme, PALETTES["light"])
+    pal = resolve_palette(theme)
     ink, bg, muted, line = pal["planet"], pal["bg"][0], pal["deg"], pal["cusp"]
     col_map = {**theme_lord_colors(theme, _CHALDEAN), **_NODE_COLOR}   # per-theme lord colors
     cur_age = fd.get("age")                           # whole years, for the subtitle text
@@ -171,7 +169,7 @@ def render_firdaria_svg(chart: dict, *, theme: str = "light", max_age: float = 8
     W = 1160
     padL, padR = 20, 20
     x0, x1 = padL, W - padR
-    major_y, major_h = 62, 48
+    major_y, major_h = 84, 48       # leaves the as-of date its own row under the subtitle
     sub_y, sub_h = major_y + major_h + 7, 28
     axis_y = sub_y + sub_h
     height = axis_y + 82          # room for the AGE row + a clear line before the legend
@@ -182,11 +180,11 @@ def render_firdaria_svg(chart: dict, *, theme: str = "light", max_age: float = 8
     P = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" '
          f'width="{width}" height="{width / W * height:g}" font-family="{_UI}" role="img" '
          f'aria-label="{_esc(title)}"><rect width="{W}" height="{height}" fill="{bg}"/>']
-    P.append(f'<text x="{padL}" y="28" fill="{ink}" font-size="20" font-weight="700">{_esc(title)}</text>')
+    P.append(f'<text x="{padL}" y="28" fill="{ink}" font-size="20" font-weight="700"{font_attr(title)}>{_esc(title)}</text>')
     cur = fd.get("current", {})
     sub_txt = f' / {cur.get("sub", "")}' if cur.get("sub") else ""
-    P.append(f'<text x="{padL}" y="50" fill="{muted}" font-size="15.5">{fd.get("sect", "").title()} '
-             f'chart · age {cur_age} · {cur.get("major", "")}{sub_txt}</text>')
+    line2 = f'{fd.get("sect", "").title()} chart · age {cur_age} · {cur.get("major", "")}{sub_txt}'
+    P.append(f'<text x="{padL}" y="50" fill="{muted}" font-size="15.5"{font_attr(line2)}>{_esc(line2)}</text>')
 
     # age grid + labels
     step = 6
@@ -235,12 +233,7 @@ def render_firdaria_svg(chart: dict, *, theme: str = "light", max_age: float = 8
                  f'stroke="{ink}" stroke-width="2"/>')
         P.append(f'<circle cx="{cx:.1f}" cy="{major_y-8}" r="4" fill="{ink}"/>')
         if fd.get("as_of"):
-            asof = _date.fromisoformat(fd["as_of"][:10])
-            months = ("January", "February", "March", "April", "May", "June", "July",
-                      "August", "September", "October", "November", "December")
-            label = f"{months[asof.month-1]} {asof.day}, {asof.year}"
-            P.append(f'<text x="{cx+8:.1f}" y="{major_y-14:.0f}" fill="{ink}" font-family="{_UI}" '
-                     f'font-size="13" font-weight="600">{label}</text>')
+            P.append(asof_label(fd["as_of"], cx, major_y - 14, x1, ink))
 
     # legend — swatch + "Name (glyph)" so the symbol is learnable from the label
     ly = height - 14

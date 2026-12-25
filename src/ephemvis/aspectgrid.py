@@ -13,17 +13,17 @@ from __future__ import annotations
 
 from typing import cast
 
+from ._svg import badge_warnings, font_attr
+from ._svg import esc as _esc
 from .wheel import (
-    _L,
-    PALETTES,
     PLANET_GLYPHS,
     SYM_FAMILY,
     TXT_FAMILY,
-    _esc,
     _lerp_hex,
     _warn_badge,
     body_label,
     font_face_css,
+    resolve_palette,
 )
 
 ASP_SYM = {"conjunction": "☌", "opposition": "☍", "square": "□", "trine": "△",
@@ -64,7 +64,7 @@ def render_aspect_grid_svg(chart: dict, theme: str = "light", order=None,
     """
     bodies = chart.get("bodies") or {}
     aspects = chart.get("aspects") or []
-    pal = _L if theme == "auto" else PALETTES.get(theme, _L)
+    pal = resolve_palette(theme)
     gorder = [b for b in (order or DEFAULT_ORDER) if b in bodies]
     n = len(gorder)
     amap = {frozenset((a.get("a"), a.get("b"))): a for a in aspects}
@@ -190,7 +190,7 @@ def render_synastry_grid_svg(inner_chart: dict, outer_chart: dict,
     inner_bodies = inner_chart.get("bodies") or {}
     outer_bodies = outer_chart.get("bodies") or {}
     xs = cross_aspects or []
-    pal = _L if theme == "auto" else PALETTES.get(theme, _L)
+    pal = resolve_palette(theme)
     rows = [b for b in (order or DEFAULT_ORDER) if b in inner_bodies]   # inner (down)
     cols = [b for b in (order or DEFAULT_ORDER) if b in outer_bodies]   # outer (across)
     n, m = len(rows), len(cols)
@@ -234,13 +234,14 @@ def render_synastry_grid_svg(inner_chart: dict, outer_chart: dict,
 
     # axis labels
     P.append('<text x="%.1f" y="%.1f" fill="%s" font-family="%s" '
-             'font-size="12.5" font-weight="700" text-anchor="middle">%s</text>'
-             % (x_head + gridW / 2.0, pad + tm * 0.6, muted, TXT, _esc(labels[1])))
+             'font-size="12.5" font-weight="700" text-anchor="middle"%s>%s</text>'
+             % (x_head + gridW / 2.0, pad + tm * 0.6, muted, TXT, font_attr(labels[1]),
+                _esc(labels[1])))
     P.append('<text x="%.1f" y="%.1f" fill="%s" font-family="%s" '
              'font-size="12.5" font-weight="700" text-anchor="middle" '
-             'transform="rotate(-90 %.1f %.1f)">%s</text>'
+             'transform="rotate(-90 %.1f %.1f)"%s>%s</text>'
              % (pad + lm * 0.6, y_head + gridH / 2.0, muted, TXT,
-                pad + lm * 0.6, y_head + gridH / 2.0, _esc(labels[0])))
+                pad + lm * 0.6, y_head + gridH / 2.0, font_attr(labels[0]), _esc(labels[0])))
 
     def _glyph(name, bodies):
         return _esc(PLANET_GLYPHS.get(name) or
@@ -315,8 +316,8 @@ def render_synastry_grid_svg(inner_chart: dict, outer_chart: dict,
 
     if show_warnings:
         # the rectangular matrix fills the top-right; use the blank top-left axes-origin corner
-        wi = [str(w) for w in (inner_chart.get("warnings") or []) if w]
-        wo = [str(w) for w in (outer_chart.get("warnings") or []) if w]
+        wi = badge_warnings(inner_chart.get("warnings"))
+        wo = badge_warnings(outer_chart.get("warnings"))
         li, lo = labels
         if wi and wo:
             merged = [f"{li}: {w}" for w in wi] + [f"{lo}: {w}" for w in wo]

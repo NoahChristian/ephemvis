@@ -12,8 +12,9 @@ Quick start:
     wheel_svg = render_svg(chart, theme="prism")
     grid_svg  = render_aspect_grid_svg(chart, theme="prism")
 
-Themes: 'light', 'dark', 'auto', and the pastel modes 'prism', 'twilight',
-'aurora', 'opal', 'seafoam', 'meadow', 'dawn', 'blossom' (see PALETTES).
+Themes: 'light', 'dark', 'auto', the pastel modes 'prism', 'twilight', 'aurora',
+'opal', 'seafoam', 'meadow', 'dawn', 'blossom', and the dark-ground 'infrared' and
+'ultraviolet' (see PALETTES). An unknown name raises ValueError.
 """
 
 __version__ = "0.6.1"

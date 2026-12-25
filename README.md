@@ -217,21 +217,38 @@ by nature — two folded aspectarians, its gradient falling inward from both cor
 
 ## Themes
 
-`light`, `dark`, `auto`, and eight pastel "pretty" modes with a prism-halo ring:
-`prism`, `twilight`, `aurora`, `opal`, `seafoam`, `meadow`, `dawn`, `blossom`.
-See `ephemvis.PALETTES`.
+`light`, `dark`, `auto`, and ten modes with a prism-halo ring: the pastels `prism`,
+`twilight`, `aurora`, `opal`, `seafoam`, `meadow`, `dawn` and `blossom`, and the dark-ground
+`infrared` and `ultraviolet`. See `ephemvis.PALETTES`. An unknown name raises `ValueError`.
+
+Styles and gradient ids are scoped to each SVG, so charts in different themes can be inlined
+on one HTML page.
 
 ## Embedded glyphs
 
-Every SVG embeds its astrology glyphs and numerals as `@font-face` data URIs, so a
-chart renders **pixel-identical on any device** — no dependence on whatever symbol
+Every SVG embeds its astrology glyphs, numerals and basic Latin letters as `@font-face`
+data URIs, so these use the same font on any device — no dependence on whatever symbol
 font the viewer happens to have (which was the source of the classic "℞ looks like a
-serif here, a box there" and glyph-overlap problems). The glyphs are a curated subset
+serif here, a box there" and glyph-overlap problems).
+
+The embedded font has no accented letters or typographic punctuation. A title or label that
+contains any (`Rāśi`, `Vimśottarī`, the `›` in a releasing path, an accented name) is drawn
+entirely in the viewer's system font, so that text varies between devices.
+
+The glyphs are a curated subset
 of the OFL **Noto** fonts, packaged by the sibling
 [`astroglyphs_2K`](https://github.com/NoahChristian/astroglyphs_2K) toolkit and vendored
 into `ephemvis/_fontdata.py` at build time — so ephemvis still has **zero runtime
 dependencies**. The font data is under the SIL Open Font License 1.1 (see `NOTICE`
 and `LICENSES/OFL.txt`); the code stays MIT.
+
+## Warnings
+
+When `chart["warnings"]` is not empty, a caution triangle is drawn in a corner, with the
+messages in its tooltip. openephem's notices about missing asteroid data are left out: its
+default body list includes asteroids, so an install without their kernels would show the
+badge on every chart. They remain in `chart["warnings"]`. Pass `show_warnings=False` to
+suppress the badge.
 
 ## The data contract
 

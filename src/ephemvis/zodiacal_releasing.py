@@ -23,8 +23,10 @@ from __future__ import annotations
 
 from datetime import date as _date
 
+from ._svg import asof_label, font_attr
+from ._svg import esc as _esc
 from .profection_wheel import glyphs_by_year, render_profection_wheel_svg, theme_lord_colors
-from .wheel import PALETTES, SYM_FAMILY, TXT_FAMILY, _warn_badge, font_face_css
+from .wheel import SYM_FAMILY, TXT_FAMILY, _warn_badge, font_face_css, resolve_palette
 
 SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio",
          "Sagittarius", "Capricorn", "Aquarius", "Pisces"]
@@ -58,10 +60,6 @@ def _rgb(h):
 def _lum(h):
     a = _rgb(h)
     return 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]
-
-
-def _esc(s):
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _ord(iso: str) -> int:
@@ -167,7 +165,7 @@ def render_zodiacal_releasing_svg(chart: dict, *, theme: str = "light",
                             show_warnings=show_warnings)
     if style != "timeline":
         raise ValueError("style must be 'timeline' or 'chart'")
-    pal = PALETTES.get("light" if theme == "auto" else theme, PALETTES["light"])
+    pal = resolve_palette(theme)
     ink, bg, muted, line = pal["planet"], pal["bg"][0], pal["deg"], pal["cusp"]
     el_col = theme_lord_colors(theme, _ELEMENT)       # per-theme element colors (match the suite)
     cur_age = zr.get("age")                           # whole years, for the subtitle text
@@ -186,7 +184,7 @@ def render_zodiacal_releasing_svg(chart: dict, *, theme: str = "light",
     W = 1160
     padL, padR = 20, 20
     x0, x1 = padL, W - padR
-    l1_y, l1_h = 70, 50
+    l1_y, l1_h = 88, 50       # leaves the as-of date its own row under the subtitle
     l2_y, l2_h = l1_y + l1_h + 8, 30
     axis_y = l2_y + l2_h
     height = axis_y + 82          # room for the AGE row + a clear line before the legend
@@ -197,7 +195,7 @@ def render_zodiacal_releasing_svg(chart: dict, *, theme: str = "light",
     P = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" '
          f'width="{width}" height="{width / W * height:g}" font-family="{_UI}" role="img" '
          f'aria-label="{_esc(title)}"><rect width="{W}" height="{height}" fill="{bg}"/>']
-    P.append(f'<text x="{padL}" y="28" fill="{ink}" font-size="20" font-weight="700">{_esc(title)}</text>')
+    P.append(f'<text x="{padL}" y="28" fill="{ink}" font-size="20" font-weight="700"{font_attr(title)}>{_esc(title)}</text>')
 
     cur = zr.get("current", {})
     path = " › ".join(cur[lvl]["sign"] for lvl in ("l1", "l2", "l3", "l4") if lvl in cur)
@@ -207,7 +205,7 @@ def render_zodiacal_releasing_svg(chart: dict, *, theme: str = "light",
         sub += f' · age {cur_age}'
     if path:
         sub += f' · {path}'
-    P.append(f'<text x="{padL}" y="50" fill="{muted}" font-size="15.5">{_esc(sub)}</text>')
+    P.append(f'<text x="{padL}" y="50" fill="{muted}" font-size="15.5"{font_attr(sub)}>{_esc(sub)}</text>')
 
     # age grid + labels
     step = 6
@@ -289,12 +287,7 @@ def render_zodiacal_releasing_svg(chart: dict, *, theme: str = "light",
                  f'stroke="{ink}" stroke-width="2"/>')
         P.append(f'<circle cx="{cx:.1f}" cy="{l1_y-10}" r="4" fill="{ink}"/>')
         if zr.get("as_of"):
-            asof = _date.fromisoformat(zr["as_of"][:10])
-            months = ("January", "February", "March", "April", "May", "June", "July",
-                      "August", "September", "October", "November", "December")
-            label = f"{months[asof.month-1]} {asof.day}, {asof.year}"
-            P.append(f'<text x="{cx+8:.1f}" y="{l1_y-16:.0f}" fill="{ink}" font-family="{_UI}" '
-                     f'font-size="13" font-weight="600">{label}</text>')
+            P.append(asof_label(zr["as_of"], cx, l1_y - 16, x1, ink))
 
     # legend — each element with its three sign glyphs (the bands' identifier), then peak + LB,
     # sized to match the firdaria / decennials timelines

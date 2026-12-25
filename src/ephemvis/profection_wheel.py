@@ -19,14 +19,16 @@ from __future__ import annotations
 
 import math
 
+from ._svg import esc as _esc
+from ._svg import font_attr
 from .wheel import (
-    PALETTES,
     PLANET_GLYPHS,
     SIGN_GLYPHS,
     SYM_FAMILY,
     TXT_FAMILY,
     _warn_badge,
     font_face_css,
+    resolve_palette,
 )
 
 _SIGNS = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio",
@@ -132,10 +134,6 @@ def _distinct_from_ramp(stops, n):
     return out
 
 
-def _esc(s):
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def _adapt(pal):
     """Map an ephemvis palette to the profection wheel's slots + a heatmap ramp."""
     bg = pal["bg"][0]
@@ -162,7 +160,7 @@ def theme_lord_colors(theme, names):
     """Theme-derived categorical colors for a set of lords, using the same derivation the
     chart wheel uses (hue from the theme ramp, lightness staggered) — so any other view
     (e.g. the horizontal timeline) can color the same lords identically."""
-    pal = _adapt(PALETTES.get("light" if theme == "auto" else theme, PALETTES["light"]))
+    pal = _adapt(resolve_palette(theme))
     return dict(zip(names, _distinct_from_ramp(pal["heat"], len(names)), strict=True))
 
 
@@ -235,7 +233,7 @@ def render_profection_wheel_svg(chart: dict, *, theme: str = "light", max_age: i
     if asc is None:
         raise ValueError("profection wheel needs a known Ascendant (angles.asc)")
 
-    pal = _adapt(PALETTES.get("light" if theme == "auto" else theme, PALETTES["light"]))
+    pal = _adapt(resolve_palette(theme))
     tl = timelord or {}
     tl_roles = {r["name"]: r.get("role", "major") for r in tl.get("ring_bodies", [])}
     tl_ring = pal["title"]                    # the time-lord ring, distinct from the accent
@@ -602,14 +600,14 @@ def render_profection_wheel_svg(chart: dict, *, theme: str = "light", max_age: i
              f'stroke="{pal["line"]}" stroke-width="{_n(1.1*s)}"/>')
 
     # title (top-left) + subtitle — a time-lord overlay supplies its own header
-    head = _esc(tl.get("title", title))
-    sub_lines = tl.get("subtitle_lines") or (f"Lord: {_esc(pr.get('ruler', ''))}",
+    head = tl.get("title", title)
+    sub_lines = tl.get("subtitle_lines") or (f"Lord: {pr.get('ruler', '')}",
                                              f"{_SIGNS[asc_idx]} rising")
     P.append(f'<text x="{_n(22*s)}" y="{_n(32*s)}" fill="{pal["title"]}" font-family="{_UI}" '
-             f'font-size="{_n(18*s)}" font-weight="700">{head}</text>')
+             f'font-size="{_n(18*s)}" font-weight="700"{font_attr(head)}>{_esc(head)}</text>')
     for i, line in enumerate(sub_lines):
         P.append(f'<text x="{_n(22*s)}" y="{_n((58 + i*23)*s)}" fill="{pal["sub"]}" font-family="{_UI}" '
-                 f'font-size="{_n(19*s)}" font-weight="600">{_esc(line)}</text>')
+                 f'font-size="{_n(19*s)}" font-weight="600"{font_attr(line)}>{_esc(line)}</text>')
 
     if show_lords:
         # two stacked legends in the footer: Lord of the Year (the rim colors), then the age
@@ -645,7 +643,7 @@ def render_profection_wheel_svg(chart: dict, *, theme: str = "light", max_age: i
         caption = tl.get("footer_caption")
         if caption:
             P.append(f'<text x="{_n(22*s)}" y="{fy:.0f}" fill="{pal["title"]}" font-family="{_UI}" '
-                     f'font-size="{_n(13.5*s)}" font-weight="700">{_esc(caption)}</text>')
+                     f'font-size="{_n(13.5*s)}" font-weight="700"{font_attr(caption)}>{_esc(caption)}</text>')
             fy += 26 * s
         for r, row in enumerate(legend_rows):
             ry = fy + r * 24 * s

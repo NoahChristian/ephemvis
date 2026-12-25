@@ -20,8 +20,10 @@ from __future__ import annotations
 
 from datetime import date as _date
 
+from ._svg import asof_label, font_attr
+from ._svg import esc as _esc
 from .profection_wheel import glyphs_by_year, render_profection_wheel_svg, theme_lord_colors
-from .wheel import PALETTES, SYM_FAMILY, TXT_FAMILY, _warn_badge, font_face_css
+from .wheel import SYM_FAMILY, TXT_FAMILY, _warn_badge, font_face_css, resolve_palette
 
 _SIGNS = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio",
           "Sagittarius", "Capricorn", "Aquarius", "Pisces")
@@ -41,10 +43,6 @@ _UI = TXT_FAMILY         # embedded text family (or system-ui)
 def _lum(h):
     r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
     return 0.299 * r + 0.587 * g + 0.114 * b
-
-
-def _esc(s):
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _ord(iso: str) -> int:
@@ -144,7 +142,7 @@ def render_vimshottari_svg(chart: dict, *, theme: str = "light", max_age: float 
     if style != "timeline":
         raise ValueError("style must be 'timeline' or 'chart'")
 
-    pal = PALETTES.get("light" if theme == "auto" else theme, PALETTES["light"])
+    pal = resolve_palette(theme)
     ink, bg, muted, line = pal["planet"], pal["bg"][0], pal["deg"], pal["cusp"]
     col_map = {**theme_lord_colors(theme, _CHALDEAN), **_NODE_COLOR}
     cur_age = vim.get("age")
@@ -161,7 +159,7 @@ def render_vimshottari_svg(chart: dict, *, theme: str = "light", max_age: float 
     W = 1160
     padL, padR = 20, 20
     x0, x1 = padL, W - padR
-    maha_y, maha_h = 70, 50
+    maha_y, maha_h = 88, 50       # leaves the as-of date its own row under the subtitle
     antar_y, antar_h = maha_y + maha_h + 8, 30
     axis_y = antar_y + antar_h
     height = axis_y + 82
@@ -172,7 +170,7 @@ def render_vimshottari_svg(chart: dict, *, theme: str = "light", max_age: float 
     P = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" '
          f'width="{width}" height="{width / W * height:g}" font-family="{_UI}" role="img" '
          f'aria-label="{_esc(title)}"><rect width="{W}" height="{height}" fill="{bg}"/>']
-    P.append(f'<text x="{padL}" y="28" fill="{ink}" font-size="20" font-weight="700">{_esc(title)}</text>')
+    P.append(f'<text x="{padL}" y="28" fill="{ink}" font-size="20" font-weight="700"{font_attr(title)}>{_esc(title)}</text>')
 
     nak = vim.get("moon_nakshatra", {})
     bal = vim.get("balance", {})
@@ -183,7 +181,7 @@ def render_vimshottari_svg(chart: dict, *, theme: str = "light", max_age: float 
         sub += f" · age {cur_age}"
     if _dasha_path(vim):
         sub += f" · {_dasha_path(vim)}"
-    P.append(f'<text x="{padL}" y="50" fill="{muted}" font-size="15.5">{_esc(sub)}</text>')
+    P.append(f'<text x="{padL}" y="50" fill="{muted}" font-size="15.5"{font_attr(sub)}>{_esc(sub)}</text>')
 
     step = 12
     a = 0
@@ -231,12 +229,7 @@ def render_vimshottari_svg(chart: dict, *, theme: str = "light", max_age: float 
                  f'stroke="{ink}" stroke-width="2"/>')
         P.append(f'<circle cx="{cx:.1f}" cy="{maha_y-8}" r="4" fill="{ink}"/>')
         if vim.get("as_of"):
-            asof = _date.fromisoformat(vim["as_of"][:10])
-            months = ("January", "February", "March", "April", "May", "June", "July",
-                      "August", "September", "October", "November", "December")
-            label = f"{months[asof.month-1]} {asof.day}, {asof.year}"
-            P.append(f'<text x="{cx+8:.1f}" y="{maha_y-14:.0f}" fill="{ink}" font-family="{_UI}" '
-                     f'font-size="13" font-weight="600">{label}</text>')
+            P.append(asof_label(vim["as_of"], cx, maha_y - 14, x1, ink))
 
     ly = height - 14
     lx = float(padL)

@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 
 from . import _fontdata
+from ._svg import SCOPE, badge_warnings, font_attr, scope_svg, text_width
+from ._svg import esc as _esc
 
 # Deterministic glyph rendering: the astrology glyphs are embedded (subset OFL Noto fonts, via
 # the astroglyphs_2K toolkit) so charts render identically regardless of the viewer's fonts.
@@ -254,18 +256,27 @@ PALETTES = {
 }
 
 
+def resolve_palette(theme):
+    """The palette for ``theme`` ('auto' starts from light). Raises ``ValueError`` if unknown."""
+    if theme == "auto":
+        return _L
+    if theme not in PALETTES:
+        raise ValueError(f"unknown theme {theme!r}; choose from: auto, {', '.join(PALETTES)}")
+    return PALETTES[theme]
+
+
 def _defs(pal):
     b0, b1 = pal["bg"]
     r0, r1, r2 = pal["ring"]
     return ('<defs>'
-            '<radialGradient id="bggrad" cx="50%" cy="40%" r="82%">'
-            '<stop id="bs0" offset="0%" stop-color="' + b0 + '"/>'
-            '<stop id="bs1" offset="100%" stop-color="' + b1 + '"/>'
+            '<radialGradient id="bggrad-' + SCOPE + '" cx="50%" cy="40%" r="82%">'
+            '<stop id="bs0-' + SCOPE + '" offset="0%" stop-color="' + b0 + '"/>'
+            '<stop id="bs1-' + SCOPE + '" offset="100%" stop-color="' + b1 + '"/>'
             '</radialGradient>'
-            '<linearGradient id="ringgrad" x1="0.05" y1="0.05" x2="0.95" y2="0.95">'
-            '<stop id="rs0" offset="0%" stop-color="' + r0 + '"/>'
-            '<stop id="rs1" offset="50%" stop-color="' + r1 + '"/>'
-            '<stop id="rs2" offset="100%" stop-color="' + r2 + '"/>'
+            '<linearGradient id="ringgrad-' + SCOPE + '" x1="0.05" y1="0.05" x2="0.95" y2="0.95">'
+            '<stop id="rs0-' + SCOPE + '" offset="0%" stop-color="' + r0 + '"/>'
+            '<stop id="rs1-' + SCOPE + '" offset="50%" stop-color="' + r1 + '"/>'
+            '<stop id="rs2-' + SCOPE + '" offset="100%" stop-color="' + r2 + '"/>'
             '</linearGradient></defs>')
 
 
@@ -288,7 +299,7 @@ def _style(pal, size=760):
     f_angle = size * 0.0315          # Asc/MC label (~23.9px @760, was 28)
     f_title = size * 0.0197          # title        (~15.0px @760, unchanged proportion)
     rules = [
-        (".ring", "fill:none;stroke:url(#ringgrad);stroke-width:%s" % _n(3.4 * k)),
+        (".ring", "fill:none;stroke:url(#ringgrad-%s);stroke-width:%s" % (SCOPE, _n(3.4 * k))),
         (".tick", "stroke:%s;stroke-width:%s" % (pal["tick"], _n(3.4 * k))),
         (".sign", "fill:%s;font:600 %spx %s" % (pal["sign"], _n(f_sign), sym)),
         # an intercepted sign (unequal systems): present on the ring but holding no
@@ -329,37 +340,30 @@ def _style(pal, size=760):
         (".prof-key-eyebrow", "fill:%s;font:800 %spx %s;letter-spacing:%spx"
          % (pal["prof"], _n(f_deg * 0.82), txt, _n(1.4 * k))),
     ]
-    return "<style>" + "".join("%s{%s}" % (s, p) for s, p in rules) + "</style>"
+    return "<style>" + "".join(".%s %s{%s}" % (SCOPE, s, p) for s, p in rules) + "</style>"
 
 
 def _dark_media():
     d = _D
-    return ('<style>@media (prefers-color-scheme: dark){'
-            '#bs0{stop-color:' + d["bg"][0] + '}#bs1{stop-color:' + d["bg"][1] + '}'
-            '#rs0,#rs1,#rs2{stop-color:' + d["ring"][0] + '}'
-            '.tick{stroke:' + d["tick"] + '}.sign{fill:' + d["sign"] + '}'
-            '.cusp{stroke:' + d["cusp"] + '}.cusp-angle{stroke:' + d["cuspA"] + '}'
-            '.hdiv{stroke:' + d["hdiv"] + '}.leader{stroke:' + d["leader"] + '}'
-            '.housenum{fill:' + d["housenum"] + '}.anglelab{fill:' + d["anglelab"] + '}'
-            '.pmark{stroke:' + d["pmark"] + '}.planet{fill:' + d["planet"] + '}'
-            '.deg{fill:' + d["deg"] + '}.deg-rx{fill:' + d["degRx"] + '}'
-            '.prof-band{fill:' + d["prof"] + ';stroke:' + d["prof"] + '}'
-            '.prof-ruler{stroke:' + d["prof"] + '}'
-            '.prof-tl,.prof-key-em,.prof-key-eyebrow{fill:' + d["prof"] + '}'
-            '.prof-key{fill:' + d["deg"] + '}'
-            '.title{fill:' + d["title"] + '}}</style>')
+    stops = [("bs0", d["bg"][0]), ("bs1", d["bg"][1])] + [(i, d["ring"][0]) for i in ("rs0", "rs1", "rs2")]
+    fills = [(".sign", "sign"), (".housenum", "housenum"), (".anglelab", "anglelab"),
+             (".planet", "planet"), (".deg", "deg"), (".deg-rx", "degRx"), (".prof-band", "prof"),
+             (".prof-tl", "prof"), (".prof-key", "deg"), (".prof-key-em", "prof"),
+             (".prof-key-eyebrow", "prof"), (".title", "title")]
+    strokes = [(".tick", "tick"), (".cusp", "cusp"), (".cusp-angle", "cuspA"), (".hdiv", "hdiv"),
+               (".leader", "leader"), (".pmark", "pmark"), (".prof-band", "prof"), (".prof-ruler", "prof")]
+    css = "".join("#%s-%s{stop-color:%s}" % (i, SCOPE, c) for i, c in stops)
+    css += "".join(".%s %s{fill:%s}" % (SCOPE, s, d[k]) for s, k in fills)
+    css += "".join(".%s %s{stroke:%s}" % (SCOPE, s, d[k]) for s, k in strokes)
+    return "<style>@media (prefers-color-scheme: dark){" + css + "}</style>"
 
 
 def _theme_markup(theme, size=760):
     """Return the embedded @font-face + <defs> gradients + <style> for a theme (auto = light + dark)."""
     if theme == "auto":
         return font_face_css() + _defs(_L) + _style(_L, size) + _dark_media()
-    pal = PALETTES.get(theme, _L)
+    pal = resolve_palette(theme)
     return font_face_css() + _defs(pal) + _style(pal, size)
-
-
-def _esc(s: str) -> str:
-    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
 def _warn_badge(warnings, *, x: float, y: float, scale: float = 1.0,
@@ -368,13 +372,13 @@ def _warn_badge(warnings, *, x: float, y: float, scale: float = 1.0,
     chart's warning text, or ``""`` when there are none.
 
     ephemvis does no timezone/date logic of its own — this simply surfaces ``chart["warnings"]``
-    (openephem decides *whether* a chart is uncertain). Returning ``""`` for an empty/absent list
+    (openephem decides *whether* a chart is uncertain), less the missing-asteroid notices that
+    :func:`ephemvis._svg.badge_warnings` drops. Returning ``""`` for an empty/absent list
     is the whole gate, so an unwarned chart renders byte-identical to before. Drawn as vector
     (not the ⚠ glyph, which isn't in the embedded font subset) so it renders identically
     everywhere. ``bg`` paints a knockout disc behind the mark for placement over dense content.
     """
-    items = list(warnings) if isinstance(warnings, (list, tuple)) else ([warnings] if warnings else [])
-    items = [str(w) for w in items if w]
+    items = badge_warnings(warnings)
     if not items:
         return ""
     tip = _esc("\n".join(items))
@@ -407,7 +411,7 @@ def render_svg(chart: dict, size: int = 760, theme: str = "auto",
     r_hub = r_zod_in * 0.33          # aspect circle == house-ring inner edge (they meet)
     r_hnum = r_zod_in * 0.38         # house numbers, centered in the (wider) ring band
     glyphs = None if not text_labels else True
-    apal = _L if theme == "auto" else PALETTES.get(theme, _L)  # aspect colors
+    apal = resolve_palette(theme)  # aspect colors
 
     angles = chart.get("angles") or {}
     asc = angles.get("asc", 0.0)     # unknown-time -> 0 Aries at left
@@ -443,10 +447,10 @@ def render_svg(chart: dict, size: int = 760, theme: str = "auto",
 
     P = []  # svg fragments
     P.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
-             f'width="{size}" height="{size}" style="cursor:default" role="img" '
+             f'width="{size}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
              f'aria-label="{_esc(title or "natal chart")}">')
     P.append(_theme_markup(theme, size))
-    P.append(f'<rect x="0" y="0" width="{size}" height="{size}" class="bg" fill="url(#bggrad)"/>')
+    P.append(f'<rect x="0" y="0" width="{size}" height="{size}" class="bg" fill="url(#bggrad-{SCOPE})"/>')
 
     # --- rings / prism-halo bands ---
     if apal.get("halo"):
@@ -768,14 +772,40 @@ def render_svg(chart: dict, size: int = 760, theme: str = "auto",
             P.append(f'<text x="{kx:.1f}" y="{size*0.962:.1f}" class="prof-key">{line}</text>')
 
     if title:
-        P.append(f'<text x="{cx:.1f}" y="{size*0.04:.1f}" class="title" '
-                 f'text-anchor="middle">{_esc(title)}</text>')
+        tx, tstyle = cx, font_attr(title)
+        if label_cusps and angles.get("mc") is not None:
+            # the MC label sits outside the rim, usually near the top where the title goes
+            mx, my = pol(size * 0.48, angles["mc"])
+            tx, shrink = _title_clear_of(mx, my, title, size)
+            if shrink < 1.0:
+                extra = f"font-size:{size * 0.0197 * shrink:.2f}px"
+                tstyle = f'{tstyle[:-1]};{extra}"' if tstyle else f' style="{extra}"'
+        P.append(f'<text x="{tx:.1f}" y="{size*0.04:.1f}" class="title" '
+                 f'text-anchor="middle"{tstyle}>{_esc(title)}</text>')
     if show_warnings and (badge := _warn_badge(chart.get("warnings"), x=size * 0.93,
                                                y=size * 0.07, scale=size / 760.0)):
         # top-right corner — outside the inscribed rim of a circular wheel, so always clear
         P.append(badge)
     P.append('</svg>')
-    return "\n".join(P)
+    return scope_svg("\n".join(P))
+
+
+def _title_clear_of(lx, ly, title, size):
+    """(center x, font scale) for a top-line title that misses the angle label at ``(lx, ly)``.
+
+    The title stays centered if it can, else slides to the roomier side of the label, and shrinks
+    only if it is wider than that side."""
+    half = text_width(title, size * 0.0197) * 1.1 / 2.0     # 10% slack for system fonts
+    cx, reach, edge = size / 2.0, size * 0.03, size * 0.024
+    if ly > size * 0.085 or abs(lx - cx) >= half + reach:   # below the title line, or beside it
+        return cx, 1.0
+    if lx >= cx:
+        lo, hi = edge, lx - reach
+    else:
+        lo, hi = lx + reach, size - edge
+    shrink = min(1.0, (hi - lo) / (2.0 * half))
+    half *= shrink
+    return max(lo + half, min(hi - half, cx)), shrink
 
 
 def _spread(items, min_gap=7.0, half_widths=None, pad=0.0):

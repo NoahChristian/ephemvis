@@ -6,6 +6,31 @@ All notable changes to **ephemvis** are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- **Titles can no longer inject markup.** Quotes were not escaped, so a title such as
+  `x" onload="alert(1)` became a live attribute on the `<svg>` element. All renderers now share
+  one escape function, which covers quotes; the firdaria subtitle, previously unescaped, uses it too.
+
+### Changed
+- The `[compute]` extra requires **`openephem>=0.6.0`** (was `>=0.5.0`), whose HTTP service returns a
+  400 for the unknown-theme error below; 0.5.0 drops the connection.
+- **An unknown `theme` raises `ValueError`** naming the valid themes. It used to render as `light`.
+- **The caution badge ignores missing asteroid data** (`asteroid engine unavailable`, `SPK kernel
+  not found`), which put it on every chart from an install without asteroid kernels. The match is
+  on openephem's wording, because its warnings carry no category; any other text still shows.
+- Text with characters the embedded font lacks (`Rāśi`, `Vimśottarī`, `›`) is drawn wholly in the
+  system font instead of mixing two fonts in one word. The README no longer claims pixel-identical
+  output for it.
+- The four timelines are 18 to 22 design units taller, to give the as-of date its own row.
+
+### Fixed
+- **Charts in different themes can share an HTML page.** The wheel and bi-wheel CSS rules and
+  gradient ids are now scoped to each SVG by a hash of its content. Class names are unchanged.
+- The wheel title moves aside when the MC label is in its way.
+- The as-of date no longer overprints the timeline subtitle, or runs off the right edge.
+- The caution badge on the Vedic squares sits in the margin, clear of the grahas' degrees.
+- The README theme list includes `infrared` and `ultraviolet`.
+
 ## [0.6.1] — 2026-10-04
 
 ### Changed

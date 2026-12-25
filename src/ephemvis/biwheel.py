@@ -31,14 +31,14 @@ from __future__ import annotations
 import math
 
 from . import _fontdata
+from ._svg import SCOPE, badge_warnings, font_attr, scope_svg
+from ._svg import esc as _esc
 from .wheel import (
     _HALO_ROT_DEG,
     _HALO_TURN,
-    _L,
     _SIGNS,
     ASPECT_CAT,
     ASPECT_STYLE,
-    PALETTES,
     PLANET_ABBR,
     PLANET_GLYPHS,
     SIGN_ABBR,
@@ -46,12 +46,12 @@ from .wheel import (
     _conic,
     _dm_round,
     _dms_round,
-    _esc,
     _is_wholesign_cusps,
     _spread,
     _theme_markup,
     _warn_badge,
     body_label,
+    resolve_palette,
     sign_label,
 )
 
@@ -126,7 +126,7 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
     #                                this keeps the readout band from being compressed.
     tick_len = Z * 0.02              # short true-position ticks straddling the shared ring
     glyphs = None if not text_labels else True
-    apal = _L if theme == "auto" else PALETTES.get(theme, _L)
+    apal = resolve_palette(theme)
 
     angles = inner_chart.get("angles") or {}
     asc = angles.get("asc", 0.0)     # unknown-time -> 0 Aries at left
@@ -159,10 +159,10 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
 
     P = []
     P.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
-             f'width="{size}" height="{size}" style="cursor:default" role="img" '
+             f'width="{size}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
              f'aria-label="{_esc(title or "bi-wheel")}">')
     P.append(_theme_markup(theme, size))
-    P.append(f'<rect x="0" y="0" width="{size}" height="{size}" class="bg" fill="url(#bggrad)"/>')
+    P.append(f'<rect x="0" y="0" width="{size}" height="{size}" class="bg" fill="url(#bggrad-{SCOPE})"/>')
 
     ring_radii = (r_out, Z, r_mid, r_hnum_out, r_hub)
     if apal.get("halo"):
@@ -426,19 +426,19 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
     if key:
         kx = size * 0.024
         li, lo = labels
-        P.append(f'<text x="{kx:.1f}" y="{size*0.930:.1f}" class="prof-key">'
+        P.append(f'<text x="{kx:.1f}" y="{size*0.930:.1f}" class="prof-key"{font_attr(li)}>'
                  f'<tspan class="prof-key-em">Inner:</tspan> {_esc(li)}</text>')
-        P.append(f'<text x="{kx:.1f}" y="{size*0.962:.1f}" class="prof-key">'
+        P.append(f'<text x="{kx:.1f}" y="{size*0.962:.1f}" class="prof-key"{font_attr(lo)}>'
                  f'<tspan class="prof-key-em">Outer:</tspan> {_esc(lo)}</text>')
 
     if title:
         P.append(f'<text x="{cx:.1f}" y="{size*0.04:.1f}" class="title" '
-                 f'text-anchor="middle">{_esc(title)}</text>')
+                 f'text-anchor="middle"{font_attr(title)}>{_esc(title)}</text>')
     if show_warnings:
         # merge both charts' warnings; label-prefix each line only when both carry some, so
         # synastry (both natal) flags both while transit-to-natal usually shows only the inner
-        wi = [str(w) for w in (inner_chart.get("warnings") or []) if w]
-        wo = [str(w) for w in (outer_chart.get("warnings") or []) if w]
+        wi = badge_warnings(inner_chart.get("warnings"))
+        wo = badge_warnings(outer_chart.get("warnings"))
         li, lo = labels
         if wi and wo:
             merged = [f"{li}: {w}" for w in wi] + [f"{lo}: {w}" for w in wo]
@@ -447,7 +447,7 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
         if badge := _warn_badge(merged, x=size * 0.93, y=size * 0.07, scale=size / 760.0):
             P.append(badge)
     P.append('</svg>')
-    return "\n".join(P)
+    return scope_svg("\n".join(P))
 
 
 if __name__ == "__main__":

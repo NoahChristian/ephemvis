@@ -20,14 +20,16 @@ from __future__ import annotations
 
 import math
 
+from ._svg import esc as _esc
+from ._svg import font_attr
 from .profection_wheel import theme_lord_colors
 from .wheel import (
-    PALETTES,
     SIGN_GLYPHS,
     SYM_FAMILY,
     TXT_FAMILY,
     _warn_badge,
     font_face_css,
+    resolve_palette,
 )
 
 # the nine grahas (Rāhu = the north node, Ketu = its opposite point). Classical Vedic uses
@@ -53,10 +55,6 @@ _SOUTH_CELL = {11: (0, 0), 0: (0, 1), 1: (0, 2), 2: (0, 3),
                9: (2, 0), 10: (1, 0)}
 _SYM = SYM_FAMILY        # embedded symbol family (or system fallback)
 _UI = TXT_FAMILY         # embedded text family (or system-ui)
-
-
-def _esc(s):
-    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _varga_label(chart: dict) -> str:
@@ -171,9 +169,9 @@ def _render_south(chart, pal, lord_col, size, title):
     # center 2×2: title
     cx = m + 2 * cs
     P.append(f'<text x="{cx:.1f}" y="{cx-cs*0.18:.1f}" text-anchor="middle" fill="{ink}" '
-             f'font-family="{_UI}" font-size="{cs*0.34:.1f}" font-weight="700">{_esc(title)}</text>')
+             f'font-family="{_UI}" font-size="{cs*0.34:.1f}" font-weight="700"{font_attr(title)}>{_esc(title)}</text>')
     P.append(f'<text x="{cx:.1f}" y="{cx+cs*0.08:.1f}" text-anchor="middle" fill="{muted}" '
-             f'font-family="{_UI}" font-size="{cs*0.16:.1f}">{_esc(_varga_label(chart))} · South Indian</text>')
+             f'font-family="{_UI}" font-size="{cs*0.16:.1f}"{font_attr(_varga_label(chart))}>{_esc(_varga_label(chart))} · South Indian</text>')
     if asc_sign is not None:
         P.append(f'<text x="{cx:.1f}" y="{cx+cs*0.34:.1f}" text-anchor="middle" fill="{muted}" '
                  f'font-family="{_UI}" font-size="{cs*0.16:.1f}">Lagna {_RASHI[asc_sign]}</text>')
@@ -369,9 +367,9 @@ def _render_north(chart, pal, lord_col, size, title):
                      f'dx="1">{int(deg)}{rx}</tspan></text>')
 
     P.append(f'<text x="{m:.1f}" y="{m - size*0.022:.1f}" fill="{ink}" font-family="{_UI}" '
-             f'font-size="{size*0.03:.1f}" font-weight="700">{_esc(title)}</text>')
+             f'font-size="{size*0.03:.1f}" font-weight="700"{font_attr(title)}>{_esc(title)}</text>')
     P.append(f'<text x="{m+G:.1f}" y="{m - size*0.022:.1f}" text-anchor="end" fill="{muted}" '
-             f'font-family="{_UI}" font-size="{size*0.021:.1f}">{_esc(_varga_label(chart))} · '
+             f'font-family="{_UI}" font-size="{size*0.021:.1f}"{font_attr(_varga_label(chart))}>{_esc(_varga_label(chart))} · '
              f'North Indian · Lagna {_RASHI[asc_sign]}</text>')
     P.append(font_face_css())
     P.append("</svg>")
@@ -533,9 +531,9 @@ def _render_east(chart, pal, lord_col, size, title):
     # central info box
     cxp = X(0.5)
     P.append(f'<text x="{cxp:.1f}" y="{Y(0.5)-G*0.03:.1f}" text-anchor="middle" fill="{ink}" '
-             f'font-family="{_UI}" font-size="{G*0.05:.1f}" font-weight="700">{_esc(title)}</text>')
+             f'font-family="{_UI}" font-size="{G*0.05:.1f}" font-weight="700"{font_attr(title)}>{_esc(title)}</text>')
     P.append(f'<text x="{cxp:.1f}" y="{Y(0.5)+G*0.015:.1f}" text-anchor="middle" fill="{muted}" '
-             f'font-family="{_UI}" font-size="{G*0.028:.1f}">{_esc(_varga_label(chart))}</text>')
+             f'font-family="{_UI}" font-size="{G*0.028:.1f}"{font_attr(_varga_label(chart))}>{_esc(_varga_label(chart))}</text>')
     P.append(f'<text x="{cxp:.1f}" y="{Y(0.5)+G*0.055:.1f}" text-anchor="middle" fill="{muted}" '
              f'font-family="{_UI}" font-size="{G*0.026:.1f}">East Indian · Lagna {_RASHI[asc_sign]}</text>')
     P.append(font_face_css())
@@ -565,7 +563,7 @@ def render_vedic_square_svg(chart: dict, *, style: str = "south", theme: str = "
     if zodiac is not None and zodiac != "sidereal":
         raise ValueError("a Vedic rāśi chart needs the sidereal zodiac, but this chart is "
                          f"{zodiac!r}; rebuild it with assemble(..., zodiac='sidereal')")
-    pal = PALETTES.get("light" if theme == "auto" else theme, PALETTES["light"])
+    pal = resolve_palette(theme)
     lord_col = _lord_colors(theme)
     if style == "south":
         svg = _render_south(chart, pal, lord_col, size, title)
@@ -576,8 +574,8 @@ def render_vedic_square_svg(chart: dict, *, style: str = "south", theme: str = "
     else:
         raise ValueError("style must be 'south', 'north', or 'east'")
     if show_warnings:
-        # the rāśi grid fills the square, so knock out a disc behind the top-right badge
-        badge = _warn_badge(chart.get("warnings"), x=size * 0.93, y=size * 0.07,
+        # the grid fills the square, so the badge sits in the margin outside its top-right corner
+        badge = _warn_badge(chart.get("warnings"), x=size * 0.97, y=size * 0.03,
                             scale=size / 620.0, bg=pal["bg"][0])
         if badge:
             svg = svg.replace("</svg>", badge + "</svg>")
