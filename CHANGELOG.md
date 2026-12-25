@@ -12,6 +12,10 @@ All notable changes to **ephemvis** are documented here. The format follows
 - The `[compute]` extra now installs openephem with its `geo` extra. Without it the README quick
   start failed, because looking up `place="New York, NY"` needs the geocoding packages, and named
   time zones failed on Windows, which has no time zone database unless `tzdata` is installed.
+- **Control characters no longer break a chart.** A title, body name or warning holding one, such as
+  the escape character that starts a terminal color code, made the SVG invalid XML; half of a
+  surrogate pair stopped it from being saved. Both now show as `�`. A NUL in a title was replaced
+  by an internal style name.
 
 ## [0.7.0] — 2026-12-25
 

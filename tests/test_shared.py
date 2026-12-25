@@ -50,6 +50,26 @@ def test_title_cannot_inject_markup(name):
             assert "onload" not in el.attrib and not el.tag.endswith("script")
 
 
+@pytest.mark.parametrize("name", TITLED)
+@pytest.mark.parametrize("char", ["\x00", "\x08", "\x1b", "\ud800", "\uffff"])
+def test_title_with_characters_xml_forbids(name, char):
+    root = ET.fromstring(TITLED[name](title=f"a{char}b").encode("utf-8"))
+    assert root.get("aria-label") == "a\ufffdb"
+    if name != "profection":                                   # draws its title in the header only
+        assert "a\ufffdb" in [t.text for t in root.iter(f"{NS}text")]
+
+
+@pytest.mark.parametrize("text", ['" onload="alert(1)', "<script>x</script>", "a\x1bb"])
+def test_body_names_and_warnings_cannot_break_the_svg(text):
+    c = dict(SAMPLE_CHART, warnings=[text], bodies={**SAMPLE_CHART["bodies"], text: {"lon": 200.0}})
+    for draw in (ev.render_svg, ev.render_aspect_grid_svg, lambda c: ev.render_biwheel_svg(c, c),
+                 lambda c: ev.render_synastry_grid_svg(c, c, []),
+                 *(lambda c, s=s: ev.render_vedic_square_svg(dict(c, zodiac="sidereal"), style=s)
+                   for s in ("south", "north", "east"))):
+        for el in ET.fromstring(draw(c)).iter():
+            assert "onload" not in el.attrib and not el.tag.endswith("script")
+
+
 @pytest.mark.parametrize("name", ALL)
 def test_unknown_theme_raises(name):
     with pytest.raises(ValueError, match="unknown theme 'lihgt'.*infrared"):

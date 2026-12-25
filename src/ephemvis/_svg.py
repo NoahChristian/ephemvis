@@ -3,24 +3,32 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import date as _date
 
 from . import _fontdata
 
 # Stands in for the per-SVG scope name while a renderer builds its markup; scope_svg() swaps in
-# the real one. NUL cannot occur in valid XML, so it never clashes with chart text.
+# the real one. esc() removes NUL from chart text, so the two never clash.
 SCOPE = "\x00"
 
 # The embedded font has no accented letters. Text that needs one is set in this stack instead.
 _FALLBACK_FAMILY = _fontdata.TXT_FAMILY.split(",", 1)[1]
+
+# Characters XML 1.0 forbids, even escaped: one of these makes the whole SVG unreadable.
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July",
            "August", "September", "October", "November", "December")
 
 
 def esc(s) -> str:
-    """Escape ``s`` for use as SVG text or inside a quoted attribute."""
-    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    """Escape ``s`` for use as SVG text or inside a quoted attribute.
+
+    Characters XML forbids (control characters, half of a surrogate pair) become U+FFFD.
+    """
+    s = _NOT_XML.sub("\ufffd", str(s))
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace('"', "&quot;").replace("'", "&#39;"))
 
 
