@@ -70,17 +70,26 @@ def test_rainbow_keeps_each_sign_its_color():
 def test_default_tracks_follow_the_length_of_the_range():
     assert _banded(_draw(YEAR)) == ["Jupiter", "Saturn", "Uranus", "Neptune", "Pluto", "Mars", "Venus", "Mercury"]
     assert set(_banded(_draw(MONTH))) == set(COLORS)                     # all ten
-    assert set(_banded(_draw(WEEK))) == set(COLORS)
+    assert _banded(_draw(WEEK)) == ["Moon", "Venus", "Mercury", "Sun"]   # the rest are glyphs alone
 
 
 def test_week_places_every_outer_planet():
-    """One dot each, with its degree; the planet that turns that week shows its station instead."""
+    """A glyph each, with its degree; the planet that turns that week shows its station instead."""
     tips = _tips(_draw(WEEK))
     standing = [t.split(" at ")[0] for t in tips if " at " in t]
-    assert standing == ["Mars", "Jupiter", "Saturn", "Neptune", "Pluto"]
+    assert sorted(standing) == ["Jupiter", "Mars", "Neptune", "Pluto", "Saturn"]
     assert not [t for t in tips if t.split()[0] in OUTER and re.search(r" (start|end),", t)]
     assert "Uranus" in [t.split(" at ")[0] for t in _tips(_draw(WEEK, show_stations=False)) if " at " in t]
     assert not [t for t in _tips(_draw(MONTH)) if " at " in t]
+    root = ET.fromstring(_draw(WEEK))
+    assert not [c for c in root.iter(f"{NS}circle") if (c.findtext(f"{NS}title") or "").split(" ")[0] in OUTER]
+    assert any(t.endswith("5°06′ to 2°29′ ℞") for t in _texts(_draw(WEEK)))          # Mars, retrograde
+
+
+def test_a_fast_planet_keeps_its_band_in_a_week():
+    svg = _draw(WEEK, bands=["Moon", "Pluto"], rings=[])
+    assert _banded(svg) == ["Moon"]
+    assert [t for t in _tips(svg) if t.startswith("Moon start")] and [t for t in _tips(svg) if t.startswith("Pluto at")]
 
 
 def test_week_shows_one_outer_station():
@@ -174,7 +183,8 @@ def test_key_lists_what_the_wheel_shows():
     assert "Birth planet" not in plain and "Birth planet" in birth and "Birth angle" in birth
     assert "Birth angle" not in _texts(_draw(MONTH, chart=UNKNOWN))
     assert "Solar eclipse" not in _texts(_draw(MONTH)) + _texts(_draw(show_eclipses=False))
-    assert "Slow planet, in its color" in _texts(_draw(WEEK)) and "Slow planet, in its color" not in plain
+    assert "Turns direct" in _texts(_draw(WEEK)) and "Turns direct" not in plain
+    assert "Retrograde all along" in _texts(_draw(WEEK)) and "Retrograde all along" not in plain
     bare = _draw(show_key=False)
     assert "Planets" not in _texts(bare)
     root = ET.fromstring(bare)

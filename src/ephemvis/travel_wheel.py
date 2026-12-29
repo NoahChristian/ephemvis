@@ -62,7 +62,8 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 _HALF = 600.0                          # TravelLayout units are those of a 1200-wide drawing
 _RING_LABEL = 78.0                     # length of a ring label, from the house ring outward
 _THIN_RING = 10.0                      # a narrower ring cannot be read
-_SHORT = 10                            # days; up to this, a banded planet is one dot, not two
+_SHORT = 10                            # days; up to this, a banded planet that moves less than
+_STILL = 8.0                           # this many degrees is drawn as its glyph alone
 _KEY_WIDTH = 236.0
 
 
@@ -303,7 +304,7 @@ class _Mark:
     """One dot: a planet's start, end or station."""
 
     body: str
-    what: str                          # start, end, R, D, or at: where it stands in a short range
+    what: str                          # start, end, R, D, or at: where a glyph alone stands
     lon: float
     day: date
     r: float = 0.0
@@ -335,10 +336,12 @@ def _marks(name: str, body: dict, start: date, end: date, stations: bool) -> lis
 
 
 def _standing(name: str, body: dict, day: date) -> _Mark:
-    """A planet that barely moves: one dot mid-arc, with its degree, or both ends if they differ
-    by a quarter degree or more."""
+    """A planet that barely moves: one place mid-arc, with its degree, or both ends if they differ
+    by a quarter degree or more. ℞ marks one that is retrograde throughout."""
     a, b = body["start_lon"], body["end_lon"]
     label = _deg(a) if _gap(a, b) < 0.25 else f"{_deg(a)} to {_deg(b)}"
+    if body["retrograde"] and not body["stations"]:
+        label += " ℞"
     return _Mark(name, "at", (body["low"] + body["high"]) / 2.0, day, label=label)
 
 
@@ -429,6 +432,9 @@ def render_travel_wheel_svg(
 
     # -- bands and rings
     arcs = {n: (travel["bodies"][n]["low"], travel["bodies"][n]["high"]) for n in names}
+    still = [n for n in names if days <= _SHORT and arcs[n][1] - arcs[n][0] < _STILL]
+    for n in still:
+        del arcs[n]
     edges: dict[str, tuple[float, float]] = {}
     for n, (lane, count) in _lanes(arcs).items():
         width = (lay.band_width - 2.0 * (count - 1)) / count
@@ -442,7 +448,14 @@ def render_travel_wheel_svg(
 
     drawn = names + ringed
     marks: dict[str, list[_Mark]] = {}
+    glyphs: list[_Mark] = []           # planets drawn as a glyph alone
     for n in drawn:
+        if n in still:
+            body = travel["bodies"][n]
+            turns = [m for m in _marks(n, body, start, end, show_stations) if m.is_station]
+            glyphs += turns or [_standing(n, body, start)]
+            marks[n] = []
+            continue
         body, (r0, r1) = travel["bodies"][n], edges[n]
         cls = drawn.index(n)
         pen.arc(r0, r1, body["low"], body["high"], f"tw-p{cls}",
@@ -450,22 +463,20 @@ def render_travel_wheel_svg(
         for a, b in body["retrograde"] if shade_retrograde else ():
             pen.arc(r0, r1, a, b, f"tw-r{cls}", f"{n} retrograde")
         marks[n] = _marks(n, body, start, end, show_stations)
-        if n in names and days <= _SHORT:
-            # Two dots would sit on top of each other. A station that week says where it is;
-            # otherwise one dot does.
-            marks[n] = [m for m in marks[n] if m.is_station] or [_standing(n, body, start)]
         step = (r1 - r0) / 3.0 if r1 - r0 >= 15.0 else 0.0     # start and end part when they meet
         for m in marks[n]:
             m.r = (r0 + r1) / 2.0 + {"start": step, "end": -step}.get(m.what, 0.0)
             m.r_in = r0
 
-    # An outer planet with no band of its own is a single dot, on the day it turns.
+    # An outer planet with no band of its own is marked on the day it turns.
     singles: list[_Mark] = []
     if show_stations:
         found = [s for s in travel.get("station_marks") or () if s["body"] not in drawn]
         middle = lay.band_outer - lay.band_width / 2.0
         singles = [_Mark(s["body"], "R" if s["kind"] == "R" else "D", s["lon"],
                          date.fromisoformat(s["date"]), middle, middle - lay.dot_radius) for s in found]
+    if days <= _SHORT:
+        glyphs, singles = glyphs + singles, []
 
     def labels(items, gap, radius, room, size, draw):
         shown = [m for m in items if show_labels == "all" or (show_labels == "stations" and m.is_station)]
@@ -479,10 +490,6 @@ def render_travel_wheel_svg(
             pen.line(*ends)
         for m in items:
             r0, r1 = edges.get(m.body, (0.0, 99.0))
-            if m.what == "at":
-                pen.dot(pen.at(m.r, m.lon), min(lay.dot_radius * 1.4, (r1 - r0) / 2.0),
-                        f"tw-p{drawn.index(m.body)}", f"{m.body} at {m.label} {_place(m.lon).split()[1]}{house(m.lon)}")
-                continue
             pen.dot(pen.at(m.r, m.lon), min(lay.dot_radius, max(3.4, (r1 - r0) * 0.4)), _DOT_CLASS[m.what],
                     f"{m.body} {m.sentence}, {day_label(m.day)}, {_place(m.lon)}{house(m.lon)}")
         for i, m in enumerate(shown):
@@ -508,13 +515,27 @@ def render_travel_wheel_svg(
            _RING_LABEL - 5.0, lay.ring_label_size, ring_label)
 
     # -- planet symbols: outside the shared band, and on the rings
-    middles = [(n, (arcs[n][0] + arcs[n][1]) / 2.0 % 360.0) for n in names]
+    middles = [(n, (low + high) / 2.0 % 360.0) for n, (low, high) in arcs.items()]
     middles += [(f"{i}", m.lon % 360.0) for i, m in enumerate(singles)]
     for key, _, lon in _spread(middles, min_gap=4.6):
         body = key if key in arcs else singles[int(key)].body
         pen.text(pen.at((lay.band_outer + lay.zodiac_inner) / 2.0 + 2.0, lon), _glyph(body), 32,
                  symbol=True, tip=body)
     _ring_symbols(pen, lay, travel, ringed, edges, marks, len(names))
+
+    # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label.
+    z = lay.zodiac_inner
+    labeled = [m for m in glyphs if show_labels == "all" or (show_labels == "stations" and m.is_station)]
+    room = z - 59.0 - (lay.ring_outer if ringed else lay.hub_radius)
+    fit = min([lay.label_size] + [lay.label_size * room / text_width(words(m), lay.label_size) for m in labeled])
+    for i, _, lon in _spread([(i, m.lon % 360.0) for i, m in enumerate(glyphs)], min_gap=4.6):
+        m = glyphs[i]
+        where = (f"at {m.label} {_place(m.lon).split()[1]}" if m.what == "at"
+                 else f"{m.sentence}, {day_label(m.day)}, {_place(m.lon)}")
+        pen.line(pen.at(z, m.lon), pen.at(z - 14.0, lon))
+        pen.text(pen.at(z - 32.0, lon), _glyph(m.body), 32, symbol=True, tip=f"{m.body} {where}{house(m.lon)}")
+        if m in labeled:
+            pen.radial(z - 54.0, lon, words(m), fit)
 
     if show_eclipses:
         _draw_eclipses(pen, travel.get("eclipses") or [], rim,
@@ -539,8 +560,10 @@ def render_travel_wheel_svg(
     if show_key:
         wide += _KEY_WIDTH
         shown = [m.what for ms in marks.values() for m in ms] + [m.what for m in singles]
-        backward = [i for i, n in enumerate(drawn) if travel["bodies"][n]["retrograde"]]
-        _draw_key(pen, half, drawn, shown, backward if shade_retrograde else [],
+        shown += ["still"] if any(m.label.endswith("℞") for m in labeled) else []
+        shown += [f"glyph {m.what}" for m in labeled if m.is_station]
+        backward = [i for i, n in enumerate(drawn) if n not in still and travel["bodies"][n]["retrograde"]]
+        _draw_key(pen, half, drawn, still, shown, backward if shade_retrograde else [],
                   [e["body"] for e in travel.get("eclipses") or []] if show_eclipses else [],
                   chart is not None and show_natal_lines, bool(angles), day_label(start), day_label(end))
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {wide:.0f} {full:.0f}" '
@@ -552,17 +575,23 @@ def render_travel_wheel_svg(
                      + "".join(pen.out) + "</svg>")
 
 
-def _draw_key(pen: _Pen, left: float, drawn: list[str], dots: list[str], backward: list[int],
-              eclipses: list[str], natal: bool, angles: bool, first: str, last: str) -> None:
+def _draw_key(pen: _Pen, left: float, drawn: list[str], still: list[str], dots: list[str],
+              backward: list[int], eclipses: list[str], natal: bool, angles: bool, first: str, last: str) -> None:
     """What each mark means, to the right of the wheel. It lists only what the wheel shows."""
     groups: list[tuple[str, list[tuple[str, str, str]]]] = []      # (heading, [(mark, class, words)])
-    planets = [("band", f"tw-p{i}", n) for i, n in enumerate(drawn)]
+    planets = [("" if n in still else "band", f"tw-p{i}", n) for i, n in enumerate(drawn)]
     if backward:
         planets.append(("band", f"tw-r{backward[0]}", "Darker: retrograde"))
+    if "still" in dots:
+        planets.append(("℞", "", "Retrograde all along"))
+    # A glyph alone has no station dot, so its letter is explained here unless a dot's row does.
+    planets += [(sign, "", words) for what, sign, words in (
+        ("R", "℞", "Turns retrograde"), ("D", "D", "Turns direct"))
+        if f"glyph {what}" in dots and what not in dots]
     groups.append(("Planets", planets))
     groups.append(("Dots", [("dot", cls, words) for what, cls, words in (
         ("start", "tw-start", f"Start, {first}"), ("end", "tw-end", f"End, {last}"),
-        ("at", "tw-p0", "Slow planet, in its color"), ("R", "tw-rx", "℞ turns retrograde"),
+        ("R", "tw-rx", "℞ turns retrograde"),
         ("D", "tw-direct", "D turns direct")) if what in dots]))
     groups.append(("Eclipses", [("dot", cls, words) for body, cls, words in (
         ("Sun", "tw-solar", "Solar eclipse"), ("Moon", "tw-lunar", "Lunar eclipse")) if body in eclipses]))
@@ -582,7 +611,9 @@ def _draw_key(pen: _Pen, left: float, drawn: list[str], dots: list[str], backwar
                 pen.out.append(f'<rect x="{x:.1f}" y="{y - 6:.1f}" width="26" height="12" class="{cls}" stroke-width="0.6"/>')
             elif mark == "dot":
                 pen.dot((x + 13.0, y), 6.0, cls)
-            else:
+            elif mark in ("℞", "D"):
+                pen.text((x + 13.0, y), mark, 18, edge=False)
+            elif mark:
                 pen.line((x, y), (x + 26.0, y), cls, 1.6, "7 4" if mark == "dash" else "2 4")
             at = x + 38.0
             if heading == "Planets" and words in drawn:
