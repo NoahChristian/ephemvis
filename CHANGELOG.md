@@ -6,6 +6,14 @@ All notable changes to **ephemvis** are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Planet travel wheel.** `render_travel_wheel_svg()` draws how far each planet moves over a year,
+  a month, a week or any range, with retrograde stations and eclipses, for a rising sign or over a
+  birth chart in any house system. It takes the dict from openephem's new `travel()`. `TravelLayout`
+  holds its sizes.
+- **`rainbow` and `rainbow-dark` themes**, for every chart. On wheels the ring color follows the
+  zodiac, so each sign keeps its color whatever is rising.
+
 ## [0.7.1] — 2026-12-25
 
 ### Fixed

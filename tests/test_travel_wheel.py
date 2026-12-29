@@ -1,0 +1,186 @@
+"""The travel wheel, drawn from saved openephem.travel results (no ephemeris needed).
+
+``data/travel.json`` holds four ranges in Pacific time (the years 2020 and 2027, March 2027, and the
+week of 8 February 2027) and one made-up birth chart in three forms: Placidus, Whole Sign and
+unknown birth time. tools/make_travel_fixture.py writes it.
+"""
+import copy
+import json
+import re
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+from test_snapshots import SNAP_THEMES, _check
+
+from ephemvis import TravelLayout, render_travel_wheel_svg
+from ephemvis.travel_wheel import COLORS, OUTER, _lanes, _range_label
+
+DATA = json.loads((Path(__file__).parent / "data" / "travel.json").read_text(encoding="utf-8"))
+YEAR, YEAR_2020, MONTH, WEEK = (DATA[k] for k in ("year_2027", "year_2020", "month", "week"))
+PLACIDUS, WHOLE, UNKNOWN = (DATA[k] for k in ("placidus", "whole_sign", "unknown_time"))
+NS = "{http://www.w3.org/2000/svg}"
+
+
+def _draw(t=YEAR, **kw):
+    if "chart" not in kw:
+        kw.setdefault("rising", "Leo")
+    return render_travel_wheel_svg(t, **{"theme": "light", **kw})
+
+
+def _tips(svg):
+    return [t.text for t in ET.fromstring(svg).iter(f"{NS}title")]
+
+
+def _texts(svg):
+    return ["".join(t.itertext()) for t in ET.fromstring(svg).iter(f"{NS}text")]
+
+
+def _banded(svg):
+    """Planets drawn as a band or ring, in drawing order."""
+    return [t.split(":")[0] for t in _tips(svg) if re.match(r"\w+: \d", t)]
+
+
+# -- snapshots
+
+@pytest.mark.parametrize("theme", SNAP_THEMES)
+def test_year_snapshot(theme):
+    _check(f"travel_year_{theme}.svg", _draw(theme=theme, title="Sample"))
+
+
+@pytest.mark.parametrize("name,travel,chart", [
+    ("month", MONTH, None), ("week", WEEK, None), ("overlap", YEAR_2020, None),
+    ("placidus", YEAR, PLACIDUS), ("whole_sign", YEAR, WHOLE), ("unknown_time", MONTH, UNKNOWN),
+])
+def test_other_snapshots(name, travel, chart):
+    _check(f"travel_{name}.svg", _draw(travel, **({"chart": chart} if chart else {})))
+
+
+def test_rainbow_keeps_each_sign_its_color():
+    """0 Aries is red whichever sign is rising."""
+    def at_aries(rising):
+        svg = _draw(rising=rising, theme="rainbow")
+        # The first slice drawn on the zodiac ring is the one that starts at 0 Aries.
+        return re.search(r'<polygon points="[^"]+" fill="(#\w{6})"', svg)[1]
+    assert at_aries("Leo") == at_aries("Capricorn") == "#f6908e"
+
+
+# -- which planets
+
+def test_default_tracks_follow_the_length_of_the_range():
+    assert _banded(_draw(YEAR)) == ["Jupiter", "Saturn", "Uranus", "Neptune", "Pluto", "Mars", "Venus", "Mercury"]
+    assert set(_banded(_draw(MONTH))) == set(COLORS)                     # all ten
+    assert _banded(_draw(WEEK)) == ["Moon", "Venus", "Mercury", "Sun"]
+
+
+def test_week_shows_one_outer_planet_dot():
+    tips = _tips(_draw(WEEK))
+    turns = [t for t in tips if "turns" in t and t.split()[0] in OUTER]
+    assert turns == ["Uranus turns direct, Feb 8, 1°41′ Gemini, house 11"]
+    assert not [t for t in _tips(_draw(WEEK, show_stations=False)) if "turns" in t]
+    # The same when the data left the outer planets out and only marks the station.
+    lean = {**WEEK, "bodies": {n: b for n, b in WEEK["bodies"].items() if n not in OUTER},
+            "station_marks": [{"body": "Uranus", **WEEK["bodies"]["Uranus"]["stations"][0]}]}
+    assert _draw(lean) == _draw(WEEK)
+
+
+def test_caller_chooses_bands_and_rings():
+    svg = _draw(bands=["Saturn"], rings=["Sun", "Mars"])
+    assert _banded(svg) == ["Saturn", "Sun", "Mars"]
+    assert "Mars" not in _banded(_draw(bands=[]))[3:]
+    assert _banded(_draw(bands=["Mars"])) == ["Mars", "Venus", "Mercury"]   # not drawn twice
+    only = {**YEAR, "bodies": {"Sun": YEAR["bodies"]["Sun"]}}
+    assert _banded(_draw(only)) == ["Sun"]                                  # asked for, so drawn
+
+
+@pytest.mark.parametrize("kw,words", [
+    ({"bands": ["Mars"], "rings": ["Mars"]}, "both"),
+    ({"bands": ["Chiron"]}, "Chiron"),
+    ({"rings": ["Sun", "Moon", "Mars", "Venus", "Mercury"], "bands": []}, "room for 4"),
+    ({"rising": "Leo", "chart": WHOLE}, "exactly one"),
+    ({"rising": None}, "exactly one"),
+    ({"rising": "Ophiuchus"}, "Ophiuchus"),
+    ({"show_labels": "some"}, "some"),
+    ({"colors": {"Mars": "red;}*{display:none"}}, "Mars"),
+    ({"theme": "beige"}, "beige"),
+    ({"chart": {**WHOLE, "zodiac": "sidereal"}}, "sidereal"),
+])
+def test_bad_arguments_are_refused(kw, words):
+    with pytest.raises(ValueError, match=words):
+        _draw(**kw)
+
+
+def test_overlapping_planets_get_their_own_lanes():
+    arcs = {n: (b["low"], b["high"]) for n, b in YEAR_2020["bodies"].items() if n in OUTER[1:]}
+    lanes = _lanes(arcs)
+    crowded = [lanes[n] for n in ("Jupiter", "Saturn", "Pluto")]
+    assert {lane for lane, _ in crowded} == {0, 1, 2} and {count for _, count in crowded} == {3}
+    assert lanes["Uranus"] == (0, 1)                                        # alone, so full width
+    assert _lanes({"a": (355.0, 365.0), "b": (3.0, 6.0)}) == {"b": (0, 2), "a": (1, 2)}   # over 0 Aries
+
+
+# -- houses and the birth chart
+
+def test_house_numbers_come_from_the_cusps():
+    def houses(chart):
+        return {t.split(",")[0]: t.rsplit(" ", 1)[1] for t in _tips(_draw(chart=chart)) if t.startswith("Birth")}
+    placidus, whole = houses(PLACIDUS), houses(WHOLE)
+    assert placidus.keys() == whole.keys() and placidus != whole
+    assert (placidus["Birth Asc"], whole["Birth Asc"]) == ("1", "1")
+
+
+def test_unknown_birth_time_keeps_the_planets_only():
+    tips, texts = _tips(_draw(chart=UNKNOWN)), _texts(_draw(chart=UNKNOWN))
+    assert "Birth Sun, 24°33′ Taurus" in tips
+    assert not [t for t in tips if "house" in t]
+    assert not {"Asc", "MC", "1", "12"} & set(texts)
+
+
+def test_whole_sign_puts_signs_on_the_cusps_and_others_center_them():
+    assert "Leo, house 1" in _tips(_draw())
+    assert "Leo" in _tips(_draw(chart=PLACIDUS))
+
+
+# -- switches
+
+def test_switches():
+    assert not [t for t in _tips(_draw(show_eclipses=False)) if "eclipse" in t]
+    assert len([t for t in _tips(_draw()) if "eclipse" in t]) == 5
+    assert not [t for t in _tips(_draw(shade_retrograde=False)) if t.endswith("retrograde")]
+    assert len(_texts(_draw(show_labels="none"))) < len(_texts(_draw(show_labels="stations"))) < len(_texts(_draw()))
+    assert _draw(chart=WHOLE).count('stroke-dasharray="2 4"') == len(WHOLE["bodies"])
+    assert 'stroke-dasharray="2 4"' not in _draw(chart=WHOLE, show_natal_lines=False)
+    assert "#123456" in _draw(colors={"Mars": "#123456"})
+    assert "My year" in _texts(_draw(center_label="My year"))
+    assert _draw(layout=TravelLayout(hub_radius=140)) != _draw()
+    assert ET.fromstring(_draw(size=500)).get("width") == "500"
+
+
+def test_auto_theme_carries_light_and_dark():
+    svg = _draw(theme="auto")
+    assert COLORS["Mars"] in svg and "#f0605f" in svg and "prefers-color-scheme: dark" in svg
+
+
+def test_long_ranges_warn_and_add_the_year():
+    long = {**YEAR, "start": "2026-07-01"}
+    assert "chart data warning" in _draw(long) and "chart data warning" not in _draw()
+    assert "chart data warning" not in _draw(long, show_warnings=False)
+    assert "R Apr 1 '27" not in _texts(_draw()) and any("Apr 1 '27" in t for t in _texts(_draw(long)))
+    assert "chart data warning" in _draw(chart={**WHOLE, "warnings": ["zone unsure"]})
+
+
+@pytest.mark.parametrize("start,end,label", [
+    ("2027-01-01", "2027-12-31", "2027"), ("2026-01-01", "2027-12-31", "2026–2027"),
+    ("2028-02-01", "2028-02-29", "Feb 2028"), ("2027-01-01", "2027-03-31", "Jan–Mar 2027"),
+    ("2027-02-08", "2027-02-14", "Feb 8–14, 2027"), ("2027-02-22", "2027-03-05", "Feb 22–Mar 5, 2027"),
+    ("2026-12-28", "2027-01-03", "Dec 28, 2026 – Jan 3, 2027"), ("2027-02-08", "2027-02-08", "Feb 8, 2027"),
+])
+def test_center_label(start, end, label):
+    from datetime import date
+    assert " ".join(_range_label(date.fromisoformat(start), date.fromisoformat(end))) == label
+
+
+def test_drawing_leaves_the_data_alone():
+    before = copy.deepcopy((YEAR, PLACIDUS))
+    _draw(chart=PLACIDUS)
+    assert (YEAR, PLACIDUS) == before

@@ -13,8 +13,8 @@ Quick start:
     grid_svg  = render_aspect_grid_svg(chart, theme="prism")
 
 Themes: 'light', 'dark', 'auto', the pastel modes 'prism', 'twilight', 'aurora',
-'opal', 'seafoam', 'meadow', 'dawn', 'blossom', and the dark-ground 'infrared' and
-'ultraviolet' (see PALETTES). An unknown name raises ValueError.
+'opal', 'seafoam', 'meadow', 'dawn', 'blossom', the dark-ground 'infrared' and 'ultraviolet',
+and 'rainbow' and 'rainbow-dark' (see PALETTES). An unknown name raises ValueError.
 """
 
 __version__ = "0.7.1"
@@ -25,6 +25,7 @@ from . import (  # noqa: F401
     decennials,
     firdaria,
     profection_wheel,
+    travel_wheel,
     vedic_chart,
     vimshottari,
     wheel,
@@ -35,6 +36,7 @@ from .biwheel import render_biwheel_svg  # noqa: F401
 from .decennials import render_decennials_svg  # noqa: F401
 from .firdaria import render_firdaria_svg  # noqa: F401
 from .profection_wheel import render_profection_wheel_svg  # noqa: F401
+from .travel_wheel import TravelLayout, render_travel_wheel_svg  # noqa: F401
 from .vedic_chart import render_vedic_square_svg  # noqa: F401
 from .vimshottari import render_vimshottari_svg  # noqa: F401
 from .wheel import PALETTES, render_svg  # noqa: F401

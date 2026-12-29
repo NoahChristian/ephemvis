@@ -1,0 +1,1173 @@
+{
+ "year_2027": {
+  "start": "2027-01-01",
+  "end": "2027-12-31",
+  "tz": "America/Los_Angeles",
+  "zodiac": "tropical",
+  "bodies": {
+   "Sun": {
+    "start_lon": 280.660104,
+    "end_lon": 280.416874,
+    "low": 280.660104,
+    "high": 640.416874,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Moon": {
+    "start_lon": 208.815957,
+    "end_lon": 329.568353,
+    "low": 208.815957,
+    "high": 5009.568353,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mercury": {
+    "start_lon": 280.436839,
+    "end_lon": 292.147657,
+    "low": 280.436839,
+    "high": 652.147657,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2027-02-09T17:36Z",
+      "date": "2027-02-09",
+      "lon": 335.981258
+     },
+     {
+      "kind": "D",
+      "utc": "2027-03-03T12:32Z",
+      "date": "2027-03-03",
+      "lon": 320.923154
+     },
+     {
+      "kind": "R",
+      "utc": "2027-06-10T18:15Z",
+      "date": "2027-06-10",
+      "lon": 96.361151
+     },
+     {
+      "kind": "D",
+      "utc": "2027-07-04T19:39Z",
+      "date": "2027-07-04",
+      "lon": 87.469208
+     },
+     {
+      "kind": "R",
+      "utc": "2027-10-07T14:37Z",
+      "date": "2027-10-07",
+      "lon": 214.9278
+     },
+     {
+      "kind": "D",
+      "utc": "2027-10-28T14:11Z",
+      "date": "2027-10-28",
+      "lon": 199.312067
+     }
+    ],
+    "retrograde": [
+     [
+      320.923154,
+      335.981258
+     ],
+     [
+      447.469208,
+      456.361151
+     ],
+     [
+      559.312067,
+      574.9278
+     ]
+    ],
+    "ingresses": []
+   },
+   "Venus": {
+    "start_lon": 233.823888,
+    "end_lon": 315.414433,
+    "low": 233.823888,
+    "high": 675.414433,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mars": {
+    "start_lon": 159.908494,
+    "end_lon": 298.171966,
+    "low": 140.926607,
+    "high": 298.171966,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2027-01-10T12:59Z",
+      "date": "2027-01-10",
+      "lon": 160.429012
+     },
+     {
+      "kind": "D",
+      "utc": "2027-04-01T14:08Z",
+      "date": "2027-04-01",
+      "lon": 140.926607
+     }
+    ],
+    "retrograde": [
+     [
+      140.926607,
+      160.429012
+     ]
+    ],
+    "ingresses": []
+   },
+   "Jupiter": {
+    "start_lon": 146.421796,
+    "end_lon": 177.318914,
+    "low": 136.995458,
+    "high": 177.318914,
+    "stations": [
+     {
+      "kind": "D",
+      "utc": "2027-04-13T02:11Z",
+      "date": "2027-04-12",
+      "lon": 136.995458
+     }
+    ],
+    "retrograde": [
+     [
+      136.995458,
+      146.421796
+     ]
+    ],
+    "ingresses": []
+   },
+   "Saturn": {
+    "start_lon": 8.344748,
+    "end_lon": 21.083486,
+    "low": 8.344748,
+    "high": 27.880413,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2027-08-09T18:06Z",
+      "date": "2027-08-09",
+      "lon": 27.880413
+     },
+     {
+      "kind": "D",
+      "utc": "2027-12-24T02:46Z",
+      "date": "2027-12-23",
+      "lon": 21.020574
+     }
+    ],
+    "retrograde": [
+     [
+      21.020574,
+      27.880413
+     ]
+    ],
+    "ingresses": []
+   },
+   "Uranus": {
+    "start_lon": 62.292096,
+    "end_lon": 66.68306,
+    "low": 61.682623,
+    "high": 69.955688,
+    "stations": [
+     {
+      "kind": "D",
+      "utc": "2027-02-08T12:29Z",
+      "date": "2027-02-08",
+      "lon": 61.682623
+     },
+     {
+      "kind": "R",
+      "utc": "2027-09-15T09:09Z",
+      "date": "2027-09-15",
+      "lon": 69.955688
+     }
+    ],
+    "retrograde": [
+     [
+      61.682623,
+      62.292096
+     ],
+     [
+      66.68306,
+      69.955688
+     ]
+    ],
+    "ingresses": []
+   },
+   "Neptune": {
+    "start_lon": 1.721852,
+    "end_lon": 3.935466,
+    "low": 1.721852,
+    "high": 6.659551,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2027-07-09T22:41Z",
+      "date": "2027-07-09",
+      "lon": 6.659551
+     },
+     {
+      "kind": "D",
+      "utc": "2027-12-15T09:07Z",
+      "date": "2027-12-15",
+      "lon": 3.85261
+     }
+    ],
+    "retrograde": [
+     [
+      3.85261,
+      6.659551
+     ]
+    ],
+    "ingresses": []
+   },
+   "Pluto": {
+    "start_lon": 304.361454,
+    "end_lon": 305.974804,
+    "low": 304.361454,
+    "high": 307.17806,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2027-05-08T12:56Z",
+      "date": "2027-05-08",
+      "lon": 307.17806
+     },
+     {
+      "kind": "D",
+      "utc": "2027-10-18T03:50Z",
+      "date": "2027-10-17",
+      "lon": 304.748257
+     }
+    ],
+    "retrograde": [
+     [
+      304.748257,
+      307.17806
+     ]
+    ],
+    "ingresses": []
+   }
+  },
+  "station_marks": [],
+  "eclipses": [
+   {
+    "body": "Sun",
+    "kind": "annular",
+    "utc": "2027-02-06T15:56Z",
+    "date": "2027-02-06",
+    "lon": 317.627112
+   },
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2027-02-20T23:13Z",
+    "date": "2027-02-20",
+    "lon": 151.983322
+   },
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2027-07-18T16:03Z",
+    "date": "2027-07-18",
+    "lon": 295.960859
+   },
+   {
+    "body": "Sun",
+    "kind": "total",
+    "utc": "2027-08-02T10:05Z",
+    "date": "2027-08-02",
+    "lon": 129.917373
+   },
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2027-08-17T07:14Z",
+    "date": "2027-08-17",
+    "lon": 324.073964
+   }
+  ],
+  "warnings": []
+ },
+ "year_2020": {
+  "start": "2020-01-01",
+  "end": "2020-12-31",
+  "tz": "America/Los_Angeles",
+  "zodiac": "tropical",
+  "bodies": {
+   "Sun": {
+    "start_lon": 280.349323,
+    "end_lon": 281.119436,
+    "low": 280.349323,
+    "high": 641.119436,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Moon": {
+    "start_lon": 350.10441,
+    "end_lon": 127.104378,
+    "low": 350.10441,
+    "high": 5167.104378,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mercury": {
+    "start_lon": 274.908562,
+    "end_lon": 288.257909,
+    "low": 274.908562,
+    "high": 648.257909,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-02-17T00:54Z",
+      "date": "2020-02-16",
+      "lon": 342.889708
+     },
+     {
+      "kind": "D",
+      "utc": "2020-03-10T03:49Z",
+      "date": "2020-03-09",
+      "lon": 328.211675
+     },
+     {
+      "kind": "R",
+      "utc": "2020-06-18T04:59Z",
+      "date": "2020-06-17",
+      "lon": 104.764005
+     },
+     {
+      "kind": "D",
+      "utc": "2020-07-12T08:26Z",
+      "date": "2020-07-12",
+      "lon": 95.492642
+     },
+     {
+      "kind": "R",
+      "utc": "2020-10-14T01:05Z",
+      "date": "2020-10-13",
+      "lon": 221.669431
+     },
+     {
+      "kind": "D",
+      "utc": "2020-11-03T17:50Z",
+      "date": "2020-11-03",
+      "lon": 205.897093
+     }
+    ],
+    "retrograde": [
+     [
+      328.211675,
+      342.889708
+     ],
+     [
+      455.492642,
+      464.764005
+     ],
+     [
+      565.897093,
+      581.669431
+     ]
+    ],
+    "ingresses": []
+   },
+   "Venus": {
+    "start_lon": 314.818041,
+    "end_lon": 260.828674,
+    "low": 314.818041,
+    "high": 620.828674,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-05-13T06:45Z",
+      "date": "2020-05-12",
+      "lon": 81.840139
+     },
+     {
+      "kind": "D",
+      "utc": "2020-06-25T06:48Z",
+      "date": "2020-06-24",
+      "lon": 65.336552
+     }
+    ],
+    "retrograde": [
+     [
+      425.336552,
+      441.840139
+     ]
+    ],
+    "ingresses": []
+   },
+   "Mars": {
+    "start_lon": 238.608778,
+    "end_lon": 27.501888,
+    "low": 238.608778,
+    "high": 388.141683,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-09-09T22:22Z",
+      "date": "2020-09-09",
+      "lon": 28.141683
+     },
+     {
+      "kind": "D",
+      "utc": "2020-11-14T00:36Z",
+      "date": "2020-11-13",
+      "lon": 15.233334
+     }
+    ],
+    "retrograde": [
+     [
+      375.233334,
+      388.141683
+     ]
+    ],
+    "ingresses": []
+   },
+   "Jupiter": {
+    "start_lon": 276.747158,
+    "end_lon": 302.859052,
+    "low": 276.747158,
+    "high": 302.859052,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-05-14T14:32Z",
+      "date": "2020-05-14",
+      "lon": 297.240319
+     },
+     {
+      "kind": "D",
+      "utc": "2020-09-13T00:41Z",
+      "date": "2020-09-12",
+      "lon": 287.406529
+     }
+    ],
+    "retrograde": [
+     [
+      287.406529,
+      297.240319
+     ]
+    ],
+    "ingresses": []
+   },
+   "Saturn": {
+    "start_lon": 291.433974,
+    "end_lon": 301.662715,
+    "low": 291.433974,
+    "high": 301.95691,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-05-11T04:09Z",
+      "date": "2020-05-10",
+      "lon": 301.95691
+     },
+     {
+      "kind": "D",
+      "utc": "2020-09-29T05:11Z",
+      "date": "2020-09-28",
+      "lon": 295.337148
+     }
+    ],
+    "retrograde": [
+     [
+      295.337148,
+      301.95691
+     ]
+    ],
+    "ingresses": []
+   },
+   "Uranus": {
+    "start_lon": 32.691187,
+    "end_lon": 36.7955,
+    "low": 32.649851,
+    "high": 40.691841,
+    "stations": [
+     {
+      "kind": "D",
+      "utc": "2020-01-11T01:48Z",
+      "date": "2020-01-10",
+      "lon": 32.649851
+     },
+     {
+      "kind": "R",
+      "utc": "2020-08-15T14:27Z",
+      "date": "2020-08-15",
+      "lon": 40.691841
+     }
+    ],
+    "retrograde": [
+     [
+      32.649851,
+      32.691187
+     ],
+     [
+      36.7955,
+      40.691841
+     ]
+    ],
+    "ingresses": []
+   },
+   "Neptune": {
+    "start_lon": 346.270981,
+    "end_lon": 348.479698,
+    "low": 346.270981,
+    "high": 350.96011,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-06-23T04:31Z",
+      "date": "2020-06-22",
+      "lon": 350.96011
+     },
+     {
+      "kind": "D",
+      "utc": "2020-11-29T00:36Z",
+      "date": "2020-11-28",
+      "lon": 348.162625
+     }
+    ],
+    "retrograde": [
+     [
+      348.162625,
+      350.96011
+     ]
+    ],
+    "ingresses": []
+   },
+   "Pluto": {
+    "start_lon": 292.396595,
+    "end_lon": 294.198924,
+    "low": 292.396595,
+    "high": 294.992153,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2020-04-25T18:54Z",
+      "date": "2020-04-25",
+      "lon": 294.992153
+     },
+     {
+      "kind": "D",
+      "utc": "2020-10-04T13:32Z",
+      "date": "2020-10-04",
+      "lon": 292.486585
+     }
+    ],
+    "retrograde": [
+     [
+      292.486585,
+      294.992153
+     ]
+    ],
+    "ingresses": []
+   }
+  },
+  "station_marks": [],
+  "eclipses": [
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2020-01-10T19:10Z",
+    "date": "2020-01-10",
+    "lon": 109.893091
+   },
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2020-06-05T19:25Z",
+    "date": "2020-06-05",
+    "lon": 255.693095
+   },
+   {
+    "body": "Sun",
+    "kind": "annular",
+    "utc": "2020-06-21T06:41Z",
+    "date": "2020-06-20",
+    "lon": 90.356503
+   },
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2020-07-05T04:30Z",
+    "date": "2020-07-04",
+    "lon": 283.494677
+   },
+   {
+    "body": "Moon",
+    "kind": "penumbral",
+    "utc": "2020-11-30T09:43Z",
+    "date": "2020-11-30",
+    "lon": 68.744129
+   },
+   {
+    "body": "Sun",
+    "kind": "total",
+    "utc": "2020-12-14T16:17Z",
+    "date": "2020-12-14",
+    "lon": 263.137404
+   }
+  ],
+  "warnings": []
+ },
+ "month": {
+  "start": "2027-03-01",
+  "end": "2027-03-31",
+  "tz": "America/Los_Angeles",
+  "zodiac": "tropical",
+  "bodies": {
+   "Sun": {
+    "start_lon": 340.500101,
+    "end_lon": 11.329999,
+    "low": 340.500101,
+    "high": 371.329999,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Moon": {
+    "start_lon": 262.771986,
+    "end_lon": 305.758784,
+    "low": 262.771986,
+    "high": 665.758784,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mercury": {
+    "start_lon": 321.191682,
+    "end_lon": 347.842808,
+    "low": 320.923154,
+    "high": 347.842808,
+    "stations": [
+     {
+      "kind": "D",
+      "utc": "2027-03-03T12:32Z",
+      "date": "2027-03-03",
+      "lon": 320.923154
+     }
+    ],
+    "retrograde": [
+     [
+      320.923154,
+      321.191682
+     ]
+    ],
+    "ingresses": []
+   },
+   "Venus": {
+    "start_lon": 300.072299,
+    "end_lon": 337.170022,
+    "low": 300.072299,
+    "high": 337.170022,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mars": {
+    "start_lon": 147.024296,
+    "end_lon": 140.927149,
+    "low": 140.927149,
+    "high": 147.024296,
+    "stations": [],
+    "retrograde": [
+     [
+      140.927149,
+      147.024296
+     ]
+    ],
+    "ingresses": []
+   },
+   "Jupiter": {
+    "start_lon": 139.710632,
+    "end_lon": 137.215998,
+    "low": 137.215998,
+    "high": 139.710632,
+    "stations": [],
+    "retrograde": [
+     [
+      137.215998,
+      139.710632
+     ]
+    ],
+    "ingresses": []
+   },
+   "Saturn": {
+    "start_lon": 13.112584,
+    "end_lon": 16.856783,
+    "low": 13.112584,
+    "high": 16.856783,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Uranus": {
+    "start_lon": 61.874166,
+    "end_lon": 62.811045,
+    "low": 61.874166,
+    "high": 62.811045,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Neptune": {
+    "start_lon": 3.207357,
+    "end_lon": 4.361595,
+    "low": 3.207357,
+    "high": 4.361595,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Pluto": {
+    "start_lon": 306.167,
+    "end_lon": 306.860812,
+    "low": 306.167,
+    "high": 306.860812,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   }
+  },
+  "station_marks": [],
+  "eclipses": [],
+  "warnings": []
+ },
+ "week": {
+  "start": "2027-02-08",
+  "end": "2027-02-14",
+  "tz": "America/Los_Angeles",
+  "zodiac": "tropical",
+  "bodies": {
+   "Sun": {
+    "start_lon": 319.319099,
+    "end_lon": 326.401677,
+    "low": 319.319099,
+    "high": 326.401677,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Moon": {
+    "start_lon": 337.861677,
+    "end_lon": 69.338168,
+    "low": 337.861677,
+    "high": 429.338168,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mercury": {
+    "start_lon": 335.805355,
+    "end_lon": 333.2925,
+    "low": 333.2925,
+    "high": 335.981258,
+    "stations": [
+     {
+      "kind": "R",
+      "utc": "2027-02-09T17:36Z",
+      "date": "2027-02-09",
+      "lon": 335.981258
+     }
+    ],
+    "retrograde": [
+     [
+      333.2925,
+      335.981258
+     ]
+    ],
+    "ingresses": []
+   },
+   "Venus": {
+    "start_lon": 275.443827,
+    "end_lon": 283.579912,
+    "low": 275.443827,
+    "high": 283.579912,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Mars": {
+    "start_lon": 155.097968,
+    "end_lon": 152.480585,
+    "low": 152.480585,
+    "high": 155.097968,
+    "stations": [],
+    "retrograde": [
+     [
+      152.480585,
+      155.097968
+     ]
+    ],
+    "ingresses": []
+   },
+   "Jupiter": {
+    "start_lon": 142.396324,
+    "end_lon": 141.469066,
+    "low": 141.469066,
+    "high": 142.396324,
+    "stations": [],
+    "retrograde": [
+     [
+      141.469066,
+      142.396324
+     ]
+    ],
+    "ingresses": []
+   },
+   "Saturn": {
+    "start_lon": 10.927767,
+    "end_lon": 11.609999,
+    "low": 10.927767,
+    "high": 11.609999,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Uranus": {
+    "start_lon": 61.682638,
+    "end_lon": 61.703406,
+    "low": 61.682623,
+    "high": 61.703406,
+    "stations": [
+     {
+      "kind": "D",
+      "utc": "2027-02-08T12:29Z",
+      "date": "2027-02-08",
+      "lon": 61.682623
+     }
+    ],
+    "retrograde": [
+     [
+      61.682623,
+      61.682638
+     ]
+    ],
+    "ingresses": []
+   },
+   "Neptune": {
+    "start_lon": 2.518849,
+    "end_lon": 2.733831,
+    "low": 2.518849,
+    "high": 2.733831,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   },
+   "Pluto": {
+    "start_lon": 305.549382,
+    "end_lon": 305.763737,
+    "low": 305.549382,
+    "high": 305.763737,
+    "stations": [],
+    "retrograde": [],
+    "ingresses": []
+   }
+  },
+  "station_marks": [],
+  "eclipses": [],
+  "warnings": []
+ },
+ "placidus": {
+  "zodiac": "tropical",
+  "house_system": "Placidus",
+  "angles": {
+   "asc": 169.46334203741878,
+   "mc": 77.77913234296527,
+   "vertex": 331.9174295159414,
+   "east_point": 165.57013856677693,
+   "coasc": 157.34914090125244
+  },
+  "cusps": [
+   169.46334203741878,
+   194.564956014048,
+   224.36849534417752,
+   257.7791323429653,
+   291.64739789066937,
+   322.61164049076785,
+   349.4633420374188,
+   14.564956014047993,
+   44.36849534417752,
+   77.77913234296527,
+   111.64739789066935,
+   142.61164049076788
+  ],
+  "bodies": {
+   "Sun": {
+    "lon": 54.65723765763843,
+    "speed": 0.9641229875388717,
+    "retro": false,
+    "sign": "Taurus",
+    "deg_in_sign": 24.657
+   },
+   "Moon": {
+    "lon": 300.5166984938698,
+    "speed": 12.422537697843154,
+    "retro": false,
+    "sign": "Aquarius",
+    "deg_in_sign": 0.517
+   },
+   "Mercury": {
+    "lon": 37.98263528280998,
+    "speed": -0.09988086537089202,
+    "retro": true,
+    "sign": "Taurus",
+    "deg_in_sign": 7.983
+   },
+   "Venus": {
+    "lon": 13.127296950475095,
+    "speed": 1.1410768366353068,
+    "retro": false,
+    "sign": "Aries",
+    "deg_in_sign": 13.127
+   },
+   "Mars": {
+    "lon": 348.5349887772979,
+    "speed": 0.7426053259208629,
+    "retro": false,
+    "sign": "Pisces",
+    "deg_in_sign": 18.535
+   },
+   "Jupiter": {
+    "lon": 99.59303170968249,
+    "speed": 0.18952720065351514,
+    "retro": false,
+    "sign": "Cancer",
+    "deg_in_sign": 9.593
+   },
+   "Saturn": {
+    "lon": 295.24477470346596,
+    "speed": -0.01733124667271113,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 25.245
+   },
+   "Uranus": {
+    "lon": 279.1771953751141,
+    "speed": -0.02476450826134169,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 9.177
+   },
+   "Neptune": {
+    "lon": 284.3488787581389,
+    "speed": -0.014846885448378089,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 14.349
+   },
+   "Pluto": {
+    "lon": 226.1598931637303,
+    "speed": -0.02770081478774955,
+    "retro": true,
+    "sign": "Scorpio",
+    "deg_in_sign": 16.16
+   },
+   "TrueNode": {
+    "lon": 310.25280591626733,
+    "speed": -0.015858677580126823,
+    "retro": true,
+    "sign": "Aquarius",
+    "deg_in_sign": 10.253
+   }
+  },
+  "warnings": []
+ },
+ "whole_sign": {
+  "zodiac": "tropical",
+  "house_system": "WholeSign",
+  "angles": {
+   "asc": 169.46334203741878,
+   "mc": 77.77913234296527,
+   "vertex": 331.9174295159414,
+   "east_point": 165.57013856677693,
+   "coasc": 157.34914090125244
+  },
+  "cusps": [
+   150.0,
+   180.0,
+   210.0,
+   240.0,
+   270.0,
+   300.0,
+   330.0,
+   0.0,
+   30.0,
+   60.0,
+   90.0,
+   120.0
+  ],
+  "bodies": {
+   "Sun": {
+    "lon": 54.65723765763843,
+    "speed": 0.9641229875388717,
+    "retro": false,
+    "sign": "Taurus",
+    "deg_in_sign": 24.657
+   },
+   "Moon": {
+    "lon": 300.5166984938698,
+    "speed": 12.422537697843154,
+    "retro": false,
+    "sign": "Aquarius",
+    "deg_in_sign": 0.517
+   },
+   "Mercury": {
+    "lon": 37.98263528280998,
+    "speed": -0.09988086537089202,
+    "retro": true,
+    "sign": "Taurus",
+    "deg_in_sign": 7.983
+   },
+   "Venus": {
+    "lon": 13.127296950475095,
+    "speed": 1.1410768366353068,
+    "retro": false,
+    "sign": "Aries",
+    "deg_in_sign": 13.127
+   },
+   "Mars": {
+    "lon": 348.5349887772979,
+    "speed": 0.7426053259208629,
+    "retro": false,
+    "sign": "Pisces",
+    "deg_in_sign": 18.535
+   },
+   "Jupiter": {
+    "lon": 99.59303170968249,
+    "speed": 0.18952720065351514,
+    "retro": false,
+    "sign": "Cancer",
+    "deg_in_sign": 9.593
+   },
+   "Saturn": {
+    "lon": 295.24477470346596,
+    "speed": -0.01733124667271113,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 25.245
+   },
+   "Uranus": {
+    "lon": 279.1771953751141,
+    "speed": -0.02476450826134169,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 9.177
+   },
+   "Neptune": {
+    "lon": 284.3488787581389,
+    "speed": -0.014846885448378089,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 14.349
+   },
+   "Pluto": {
+    "lon": 226.1598931637303,
+    "speed": -0.02770081478774955,
+    "retro": true,
+    "sign": "Scorpio",
+    "deg_in_sign": 16.16
+   },
+   "TrueNode": {
+    "lon": 310.25280591626733,
+    "speed": -0.015858677580126823,
+    "retro": true,
+    "sign": "Aquarius",
+    "deg_in_sign": 10.253
+   }
+  },
+  "warnings": []
+ },
+ "unknown_time": {
+  "zodiac": "tropical",
+  "house_system": null,
+  "angles": null,
+  "cusps": null,
+  "bodies": {
+   "Sun": {
+    "lon": 54.55680634043944,
+    "speed": 0.9641592779809116,
+    "retro": false,
+    "sign": "Taurus",
+    "deg_in_sign": 24.557
+   },
+   "Moon": {
+    "lon": 299.22434205572426,
+    "speed": 12.396804224529205,
+    "retro": false,
+    "sign": "Capricorn",
+    "deg_in_sign": 29.224
+   },
+   "Mercury": {
+    "lon": 37.993454098371835,
+    "speed": -0.10773034016790461,
+    "retro": true,
+    "sign": "Taurus",
+    "deg_in_sign": 7.993
+   },
+   "Venus": {
+    "lon": 13.008443336229426,
+    "speed": 1.1409086451503754,
+    "retro": false,
+    "sign": "Aries",
+    "deg_in_sign": 13.008
+   },
+   "Mars": {
+    "lon": 348.4576317585333,
+    "speed": 0.7426470456290417,
+    "retro": false,
+    "sign": "Pisces",
+    "deg_in_sign": 18.458
+   },
+   "Jupiter": {
+    "lon": 99.57329589357413,
+    "speed": 0.18939831593968393,
+    "retro": false,
+    "sign": "Cancer",
+    "deg_in_sign": 9.573
+   },
+   "Saturn": {
+    "lon": 295.2465714406358,
+    "speed": -0.017165819983802066,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 25.247
+   },
+   "Uranus": {
+    "lon": 279.1797714175656,
+    "speed": -0.024694966883885172,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 9.18
+   },
+   "Neptune": {
+    "lon": 284.3504228575642,
+    "speed": -0.014799637102555607,
+    "retro": true,
+    "sign": "Capricorn",
+    "deg_in_sign": 14.35
+   },
+   "Pluto": {
+    "lon": 226.1627791233026,
+    "speed": -0.02770897770051306,
+    "retro": true,
+    "sign": "Scorpio",
+    "deg_in_sign": 16.163
+   },
+   "TrueNode": {
+    "lon": 310.2545327209567,
+    "speed": -0.018676127846447343,
+    "retro": true,
+    "sign": "Aquarius",
+    "deg_in_sign": 10.255
+   }
+  },
+  "warnings": []
+ }
+}

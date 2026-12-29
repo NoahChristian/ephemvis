@@ -8,8 +8,8 @@
 Themeable **SVG rendering** for astrological chart data — the display layer that
 pairs with [openephem](https://github.com/NoahChristian/openephem) (the calculation
 core). ephemvis turns a chart dict into self-contained Scalable Vector Graphics (SVG):
-chart wheels and bi-wheels, aspect and synastry grids, profection wheels, time-lord
-timelines, and Vedic squares.
+chart wheels and bi-wheels, planet travel wheels, aspect and synastry grids, profection
+wheels, time-lord timelines, and Vedic squares.
 
 The split is deliberate: **openephem computes, ephemvis draws.** The math core
 stays small and auditable; the visuals can be forked and restyled freely without
@@ -232,11 +232,60 @@ a rectangular matrix with the inner chart's bodies down the left and the outer c
 across the top, each cell showing the cross-aspect between its row and column, colored
 by nature — two folded aspectarians, its gradient falling inward from both corners.
 
+## Planet travel wheel
+
+`render_travel_wheel_svg(travel, …)` shows how far each planet moves over a year, a month, a week
+or any other range of dates. Each planet is a colored band with dots where it starts, ends and
+turns retrograde (℞) or direct (D); the darker stretches are retrograde. Eclipses sit outside the
+zodiac ring. openephem's `travel()` does the calculating:
+
+```python
+from datetime import date
+from openephem import resolve, assemble
+from openephem.travel import travel, year, month, week
+from ephemvis import render_travel_wheel_svg
+
+t = travel(*year(2027), tz="America/New_York")      # or month(2027, 3), week(date(2027, 2, 8))
+generic = render_travel_wheel_svg(t, rising="Leo")  # house 1 is Leo, whole-sign
+
+natal = assemble(resolve(date=(1990, 5, 15), time=(14, 30), place="New York, NY"))
+personal = render_travel_wheel_svg(t, chart=natal)  # over a birth chart, in its own house system
+```
+
+Pass either `rising` or `chart`. With a birth chart, the person's planets and angles fill an outer
+ring, and dotted lines carry them inward to show which bands cross them. If the birth time is
+unknown, the wheel leaves out the houses and angles.
+
+**Which planets.** `bands` lists the planets that share the outer band, and `rings` those with a
+ring each, from the outside in. The defaults follow the length of the range:
+
+| Range | `bands` | `rings` |
+| --- | --- | --- |
+| Over 45 days | Jupiter to Pluto | Mars, Venus, Mercury |
+| 11 to 45 days | Mars to Pluto | Moon, Venus, Mercury, Sun |
+| 10 days or less | none; a dot for each outer planet that turns | Moon, Venus, Mercury, Sun |
+
+**Look.** `show_eclipses`, `show_stations`, `shade_retrograde`, `show_natal_lines` and
+`show_labels` ("all", "stations" or "none") turn parts off. `colors={"Mars": "#e34948"}` changes a
+planet's color and `center_label=` the words in the middle. Sizes and spacing are in
+`TravelLayout`, in units of a 1200-wide drawing:
+
+```python
+from ephemvis import TravelLayout
+
+svg = render_travel_wheel_svg(t, rising="Leo", theme="rainbow", bands=["Jupiter", "Saturn"],
+                              rings=["Mars", "Venus"], layout=TravelLayout(hub_radius=140, label_size=16))
+```
+
+[`examples/travel_wheels.py`](https://github.com/NoahChristian/ephemvis/blob/main/examples/travel_wheels.py)
+draws all twelve rising signs for a year.
+
 ## Themes
 
-`light`, `dark`, `auto`, and ten modes with a prism-halo ring: the pastels `prism`,
-`twilight`, `aurora`, `opal`, `seafoam`, `meadow`, `dawn` and `blossom`, and the dark-ground
-`infrared` and `ultraviolet`. `auto` follows the viewer's light or dark setting; the colors
+`light`, `dark`, `auto`, and twelve modes with a colored ring: the pastels `prism`, `twilight`,
+`aurora`, `opal`, `seafoam`, `meadow`, `dawn` and `blossom`, the dark-ground `infrared` and
+`ultraviolet`, and `rainbow` and `rainbow-dark`, whose ring color follows the zodiac so that each
+sign keeps its own. `auto` follows the viewer's light or dark setting; the colors
 of the others are in `ephemvis.PALETTES`. An unknown name raises `ValueError`.
 
 Styles and gradient ids are scoped to each SVG, so charts in different themes can be inlined

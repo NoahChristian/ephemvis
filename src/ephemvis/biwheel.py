@@ -34,8 +34,6 @@ from . import _fontdata
 from ._svg import SCOPE, badge_warnings, font_attr, scope_svg
 from ._svg import esc as _esc
 from .wheel import (
-    _HALO_ROT_DEG,
-    _HALO_TURN,
     _SIGNS,
     ASPECT_CAT,
     ASPECT_STYLE,
@@ -43,10 +41,10 @@ from .wheel import (
     PLANET_GLYPHS,
     SIGN_ABBR,
     SIGN_GLYPHS,
-    _conic,
     _dm_round,
     _dms_round,
     _is_wholesign_cusps,
+    _ring_color,
     _spread,
     _theme_markup,
     _warn_badge,
@@ -166,13 +164,11 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
 
     ring_radii = (r_out, Z, r_mid, r_hnum_out, r_hub)
     if apal.get("halo"):
-        stops = apal["ring"]
-        turn = _HALO_TURN - _HALO_ROT_DEG.get(theme, 0) / 360.0
         N = 120
         for rin, rout in ((Z, r_out), (r_hub, r_hnum_out)):
             for sgi in range(N):
                 a0, a1 = 360.0 * sgi / N, 360.0 * (sgi + 1) / N
-                col = _conic((a0 + a1) / 720.0 + turn, stops)
+                col = _ring_color(apal, theme, (a0 + a1) / 2.0, rot_ref)
                 x1, y1 = sp(rout, a0)
                 x2, y2 = sp(rout, a1)
                 x3, y3 = sp(rin, a1)

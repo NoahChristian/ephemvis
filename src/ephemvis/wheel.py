@@ -13,6 +13,7 @@ viewer's font lacks them, pass text_labels=True for 2-3 letter abbreviations.
 
 from __future__ import annotations
 
+import colorsys
 import math
 
 from . import _fontdata
@@ -230,6 +231,20 @@ _HALO_ROT_DEG = {
 }
 
 
+def _hue(lon, light, sat):
+    """The color of a zodiac degree in the rainbow themes: 0 Aries is red, and so on around."""
+    rgb = colorsys.hls_to_rgb(lon % 360.0 / 360.0, light, sat)
+    return "#%02x%02x%02x" % tuple(round(255 * v) for v in rgb)
+
+
+def _rainbow(light, sat, *colors):
+    """A palette whose ring color follows the zodiac, so each sign keeps its own whatever is
+    rising. Renderers without a zodiac ring blend its three ``ring`` colors, as for any theme."""
+    bg, bg2, *rest = colors
+    stops = tuple(_hue(h, light, sat) for h in (0.0, 120.0, 240.0))
+    return dict(_pretty(bg, bg2, stops, *rest), spectrum=(light, sat))
+
+
 PALETTES = {
     "light": _L, "dark": _D,
     "aurora": _pretty("#f4f7fd", "#e8eef8", ("#8fb3e6", "#b9c9ee", "#d9b8e6"),
@@ -253,6 +268,11 @@ PALETTES = {
                         "#f6e3d8", "#a06a52", "#5a2f28", "#ff7a3c", "#ff5a2e", "#ff3b2f", "#ffd25e"),
     "ultraviolet": _pretty("#120a24", "#080413", ("#7a3cff", "#b03cff", "#3c9cff"),
                            "#ece4ff", "#7a68b0", "#3a2a5e", "#a06cff", "#b57bff", "#ff5ad0", "#6ab8ff"),
+    # the full spectrum, on white and on near-black
+    "rainbow": _rainbow(0.76, 0.85, "#ffffff", "#ffffff", "#1f1b2e", "#5c5870", "#b9b6c9",
+                        "#6a6684", "#7a2fb0", "#d81e5b", "#0b7fab"),
+    "rainbow-dark": _rainbow(0.34, 0.60, "#14131a", "#0e0d13", "#f1eef8", "#a7a2ba", "#4a465c",
+                             "#8e88a8", "#c79bf0", "#ff7d9c", "#5fc3e8"),
 }
 
 
@@ -263,6 +283,14 @@ def resolve_palette(theme):
     if theme not in PALETTES:
         raise ValueError(f"unknown theme {theme!r}; choose from: auto, {', '.join(PALETTES)}")
     return PALETTES[theme]
+
+
+def _ring_color(pal, theme, screen_deg, rot_ref):
+    """Color of a halo band at a screen angle, on a wheel with longitude ``rot_ref`` at the left."""
+    if pal.get("spectrum"):
+        return _hue(screen_deg - 180.0 + rot_ref, *pal["spectrum"])
+    turn = _HALO_TURN - _HALO_ROT_DEG.get(theme, 0) / 360.0      # per-theme CCW nudge
+    return _conic(screen_deg / 360.0 + turn, pal["ring"])
 
 
 def _defs(pal):
@@ -456,13 +484,11 @@ def render_svg(chart: dict, size: int = 760, theme: str = "auto",
     if apal.get("halo"):
         # fill the zodiac band and the house-number band with an angular sweep of
         # the ring stops (a true "halo" around the wheel), then outline the edges.
-        stops = apal["ring"]
-        turn = _HALO_TURN - _HALO_ROT_DEG.get(theme, 0) / 360.0   # per-theme CCW nudge
         N = 120
         for rin, rout in ((r_zod_in, r_out), (r_hub, r_hnum_out)):
             for sgi in range(N):
                 a0, a1 = 360.0 * sgi / N, 360.0 * (sgi + 1) / N
-                col = _conic((a0 + a1) / 720.0 + turn, stops)
+                col = _ring_color(apal, theme, (a0 + a1) / 2.0, rot_ref)
                 x1, y1 = sp(rout, a0)
                 x2, y2 = sp(rout, a1)
                 x3, y3 = sp(rin, a1)

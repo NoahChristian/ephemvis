@@ -1,0 +1,603 @@
+#!/usr/bin/env python3
+"""
+travel_wheel.py — how far each planet travels over a range of dates, as an SVG wheel.  [SHIP]
+
+Takes the dict from ``openephem.travel.travel()`` (or any dict of that shape) and draws each planet
+as a colored band over the degrees it covers, with dots where it starts, ends and turns retrograde
+or direct. Eclipses sit outside the zodiac ring. The wheel is set to a rising sign, or to a birth
+chart, whose planets then fill an outer ring.
+
+Everything here is drawing. The dates, degrees and arcs all come from the dict.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from ._svg import SCOPE, font_attr, scope_svg, text_width
+from ._svg import esc as _esc
+from .wheel import (
+    _D,
+    _L,
+    _NICE_NAMES,
+    PLANET_GLYPHS,
+    SIGN_GLYPHS,
+    SIGN_NAMES,
+    SYM_FAMILY,
+    TXT_FAMILY,
+    _dm_round,
+    _house_of_lon,
+    _is_wholesign_cusps,
+    _lerp_hex,
+    _ring_color,
+    _spread,
+    _theme_markup,
+    _warn_badge,
+    resolve_palette,
+)
+
+INNER = ("Mercury", "Venus")
+OUTER = ("Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto")
+
+# Band colors for light and dark grounds. Neighboring rings stay apart for color-blind readers.
+COLORS = {
+    "Sun": "#ffc21a", "Moon": "#8b90a0", "Mercury": "#4a3aa7", "Venus": "#7fb800",
+    "Mars": "#e34948", "Jupiter": "#2a78d6", "Saturn": "#eb6834", "Uranus": "#1baf7a",
+    "Neptune": "#eda100", "Pluto": "#e87ba4",
+}
+COLORS_DARK = {
+    "Sun": "#ffe9a0", "Moon": "#c3c9d6", "Mercury": "#8d7df2", "Venus": "#98cf1f",
+    "Mars": "#f0605f", "Jupiter": "#4c95ee", "Saturn": "#f0794a", "Uranus": "#2cc98f",
+    "Neptune": "#f0b429", "Pluto": "#f092b5",
+}
+_OTHER = "#7a828c"                     # a body with no color of its own
+
+_VS = "\ufe0e"                         # asks for the text form of a symbol, not the emoji
+_ANGLE_BODIES = {"Ascendant", "Descendant", "Midheaven", "ImumCoeli"}   # drawn as angles
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_HALF = 600.0                          # TravelLayout units are those of a 1200-wide drawing
+_RING_LABEL = 78.0                     # length of a ring label, from the house ring outward
+_THIN_RING = 10.0                      # a narrower ring cannot be read
+
+
+@dataclass(frozen=True)
+class TravelLayout:
+    """Sizes for :func:`render_travel_wheel_svg`, in units of a 1200-wide drawing. The two label
+    gaps are in degrees."""
+
+    zodiac_outer: float = 520.0
+    zodiac_inner: float = 478.0
+    hub_radius: float = 152.0          # the house ring: outer edge and width
+    hub_width: float = 34.0
+    band_outer: float = 444.0          # the band the slow planets share
+    band_width: float = 26.0
+    ring_outer: float = 292.0          # the planet rings, from the outside in
+    ring_width: float = 24.0
+    ring_gap: float = 6.0
+    label_size: float = 15.0
+    ring_label_size: float = 14.0
+    label_gap: float = 2.9
+    ring_label_gap: float = 9.5
+    dot_radius: float = 5.0
+    natal_width: float = 102.0         # the birth chart ring
+
+
+# -- choosing what to draw -----------------------------------------------------
+
+def _default_tracks(days: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``(bands, rings)`` for a range this long. Slow planets barely move in a week, so a short
+    range leaves them out and marks only their stations."""
+    if days <= 10:
+        return (), ("Moon", "Venus", "Mercury", "Sun")
+    if days <= 45:
+        return OUTER, ("Moon", "Venus", "Mercury", "Sun")
+    return OUTER[1:], ("Mars", "Venus", "Mercury")
+
+
+def _tracks(travel: dict, days: int, bands, rings) -> tuple[list[str], list[str]]:
+    have = travel["bodies"]
+    for asked in (bands, rings):
+        missing = [n for n in asked or () if n not in have]
+        if missing:
+            raise ValueError(f"not in the travel data: {', '.join(missing)}; "
+                             f"it has {', '.join(have)}")
+    if bands is not None and rings is not None:
+        both = [n for n in bands if n in rings]
+        if both:
+            raise ValueError(f"in both bands and rings: {', '.join(both)}")
+        return list(bands), list(rings)
+    usual_bands, usual_rings = _default_tracks(days)
+    b = list(bands) if bands is not None else [n for n in usual_bands if n in have and n not in (rings or ())]
+    r = list(rings) if rings is not None else [n for n in usual_rings if n in have and n not in b]
+    if bands is None and rings is None and not b and not r:
+        r = list(have)                 # the caller asked for planets this range usually leaves out
+    return b, r
+
+
+def _ring_sizes(count: int, lay: TravelLayout) -> tuple[float, float]:
+    """``(width, gap)`` so that ``count`` rings fit between ``ring_outer`` and their labels."""
+    room = lay.ring_outer - (lay.hub_radius + _RING_LABEL + 8.0)
+    width, gap = lay.ring_width, lay.ring_gap
+    if count * width + (count - 1) * gap > room:
+        gap = min(gap, 4.0)
+        width = (room - (count - 1) * gap) / count
+        if width < _THIN_RING:
+            fit = max(0, int((room + gap) // (_THIN_RING + gap)))
+            raise ValueError(f"{count} rings do not fit; this layout has room for {fit}. Move some "
+                             "planets to bands, or change ring_outer or hub_radius")
+    return width, gap
+
+
+def _lanes(arcs: dict[str, tuple[float, float]], pad: float = 1.5) -> dict[str, tuple[int, int]]:
+    """``{name: (lane, lanes)}``. Arcs that overlap get lanes of their own; the rest keep the full
+    width of the band."""
+    def meet(a, b):
+        (a0, a1), (b0, b1) = arcs[a], arcs[b]
+        return (b0 - a0) % 360.0 < a1 - a0 + pad or (a0 - b0) % 360.0 < b1 - b0 + pad
+
+    out: dict[str, tuple[int, int]] = {}
+    left = sorted(arcs, key=lambda n: arcs[n][0])
+    while left:
+        group, queue = [], [left.pop(0)]
+        while queue:
+            name = queue.pop(0)
+            group.append(name)
+            near = [n for n in left if meet(name, n)]
+            left = [n for n in left if n not in near]
+            queue += near
+        lane: dict[str, int] = {}
+        for name in group:
+            taken = {lane[n] for n in lane if meet(name, n)}
+            lane[name] = next(i for i in range(len(group)) if i not in taken)
+        for name in group:
+            out[name] = (lane[name], max(lane.values()) + 1)
+    return out
+
+
+# -- words ---------------------------------------------------------------------
+
+def _deg(lon: float) -> str:
+    _, d, m = _dm_round(lon)
+    return "%d°%02d′" % (d, m)
+
+
+def _place(lon: float) -> str:
+    return "%s %s" % (_deg(lon), SIGN_NAMES[_dm_round(lon)[0]])
+
+
+def _range_label(start: date, end: date) -> list[str]:
+    """The range in as few words as it takes: '2027', 'Mar 2027', 'Feb 8–14, 2027'."""
+    def md(d):
+        return "%s %d" % (_MONTHS[d.month - 1], d.day)
+
+    whole_months = start.day == 1 and (end + timedelta(days=1)).day == 1
+    if whole_months and start.month == 1 and end.month == 12:
+        return [str(start.year) if start.year == end.year else "%d–%d" % (start.year, end.year)]
+    if start.year != end.year:
+        return ["%s, %d –" % (md(start), start.year), "%s, %d" % (md(end), end.year)]
+    if whole_months:
+        first, last = _MONTHS[start.month - 1], _MONTHS[end.month - 1]
+        return ["%s %d" % (first if first == last else first + "–" + last, end.year)]
+    if start == end:
+        return ["%s, %d" % (md(start), end.year)]
+    last = str(end.day) if start.month == end.month else md(end)
+    return ["%s–%s, %d" % (md(start), last, end.year)]
+
+
+# -- colors ----------------------------------------------------------------------
+
+def _is_dark(pal: dict) -> bool:
+    r, g, b = (int(pal["bg"][0][i:i + 2], 16) for i in (1, 3, 5))
+    return 0.299 * r + 0.587 * g + 0.114 * b < 128
+
+
+def _rules(pal: dict, names: list[str], colors: dict) -> str:
+    dark = _is_dark(pal)
+    base = {**(COLORS_DARK if dark else COLORS), **colors}
+    bg, ink = pal["bg"][0], pal["title"]
+    rx, direct = ("#ff7d9c", "#5fc3e8") if dark else ("#d81e5b", "#0b7fab")
+    fill = {"tw-bg": bg, "tw-ink": ink, "tw-start": bg, "tw-end": ink, "tw-rx": bg, "tw-direct": direct,
+            "tw-solar": "#14121c", "tw-lunar": "#cfcbdc",
+            "tw-ground": _lerp_hex(bg, pal["anglelab"], 0.08), "tw-plain": _lerp_hex(bg, pal["tick"], 0.30)}
+    stroke = {"tw-start": ink, "tw-end": bg, "tw-rx": rx, "tw-direct": bg, "tw-line": ink, "tw-gap": bg,
+              "tw-solar": "#f0a500", "tw-lunar": "#8d88a3" if dark else ink,
+              "tw-cusp": _lerp_hex(bg, pal["hdiv"], 0.55), "tw-edge": pal["hdiv"], "tw-natal": pal["hdiv"],
+              "tw-angle": _lerp_hex(pal["hdiv"], ink, 0.5), "tw-text": bg}
+    fill["tw-text"] = ink
+    out = [".%s .%s{fill:%s}" % (SCOPE, k, v) for k, v in fill.items()]
+    out += [".%s .%s{stroke:%s}" % (SCOPE, k, v) for k, v in stroke.items()]
+    for i, name in enumerate(names):
+        c = base.get(name, _OTHER)
+        back = _lerp_hex(c, "#000000", 0.45 if dark else 0.38)
+        out.append(".%s .tw-p%d{fill:%s;stroke:%s}" % (SCOPE, i, c, c))
+        out.append(".%s .tw-r%d{fill:%s;stroke:%s}" % (SCOPE, i, back, back))
+        out.append(".%s .tw-s%d{fill:%s;stroke:%s}" % (SCOPE, i, bg, c))
+    return "".join(out)
+
+
+def _styles(theme: str, names: list[str], colors: dict) -> str:
+    if theme == "auto":
+        return ("<style>%s@media (prefers-color-scheme: dark){%s}</style>"
+                % (_rules(_L, names, colors), _rules(_D, names, colors)))
+    return "<style>%s</style>" % _rules(resolve_palette(theme), names, colors)
+
+
+def _check_colors(colors: dict | None) -> dict:
+    for name, value in (colors or {}).items():
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(value)):
+            raise ValueError(f"color for {name} must look like '#e34948', not {value!r}")
+    return dict(colors or {})
+
+
+# -- the drawing -------------------------------------------------------------------
+
+class _Pen:
+    """Collects SVG fragments. ``turn`` is the longitude at the left; the zodiac runs
+    counterclockwise from there."""
+
+    def __init__(self, turn: float):
+        self.turn = turn
+        self.out: list[str] = []
+
+    def at(self, r: float, lon: float) -> tuple[float, float]:
+        a = math.radians(180.0 + lon - self.turn)
+        return r * math.cos(a), -r * math.sin(a)
+
+    def arc(self, r0, r1, a, b, cls="", tip="", color=""):
+        b = min(b, a + 360.0)
+        k = max(2, int((b - a) / 1.5) + 1)
+        lons = [a + (b - a) * i / k for i in range(k + 1)]
+        pts = " ".join("%.1f,%.1f" % self.at(r1, x) for x in lons)
+        pts += " " + " ".join("%.1f,%.1f" % self.at(r0, x) for x in reversed(lons))
+        look = f'fill="{color}" stroke="{color}"' if color else f'class="{cls}"'
+        self.out.append(f'<polygon points="{pts}" {look} stroke-width="0.6">{_tip(tip)}</polygon>')
+
+    def circle(self, r, cls, width=1.4):
+        self.out.append(f'<circle r="{r:.1f}" fill="none" class="{cls}" stroke-width="{width}"/>')
+
+    def line(self, p, q, cls="tw-line", width=1.2, dash=""):
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        self.out.append(f'<line x1="{p[0]:.1f}" y1="{p[1]:.1f}" x2="{q[0]:.1f}" y2="{q[1]:.1f}" '
+                        f'class="{cls}" stroke-width="{width}"{d}/>')
+
+    def dot(self, p, r, cls, tip="", width=2.2):
+        self.out.append(f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="{r:.1f}" class="{cls}" '
+                        f'stroke-width="{width}">{_tip(tip)}</circle>')
+
+    def text(self, p, lines, size, *, anchor="middle", rot=None, symbol=False,
+             tip="", edge=True):
+        """``lines``: strings, one per line, or markup already escaped by the caller."""
+        turn = f' transform="rotate({rot:.1f} {p[0]:.1f} {p[1]:.1f})"' if rot is not None else ""
+        lines = [lines] if isinstance(lines, str) else list(lines)
+        step = size * 1.1
+        spans = "".join(f'<tspan x="{p[0]:.1f}" dy="{(-step * (len(lines) - 1) / 2 if i == 0 else step):.1f}">{s}</tspan>'
+                        for i, s in enumerate(lines)) if len(lines) > 1 else lines[0]
+        halo = ' paint-order="stroke" stroke-width="4" stroke-linejoin="round"' if edge else ' stroke="none" style="stroke:none"'
+        self.out.append(f'<text x="{p[0]:.1f}" y="{p[1]:.1f}"{turn} text-anchor="{anchor}" '
+                        f'dominant-baseline="central" font-family="{SYM_FAMILY if symbol else TXT_FAMILY}" '
+                        f'font-size="{size:.1f}" class="tw-text"{halo}>'
+                        f'{_tip(tip)}{spans}</text>')
+
+    def radial(self, r, lon, lines, size, *, outward=False, **kw):
+        """Text along the radius, always reading left to right. It runs inward from ``r``, or
+        outward."""
+        a = (180.0 + lon - self.turn) % 360.0
+        left = 90.0 < a < 270.0
+        self.text(self.at(r, lon), lines, size, rot=(180.0 - a) if left else -a,
+                  anchor="start" if left != outward else "end", **kw)
+
+
+def _tip(text: str) -> str:
+    return f"<title>{_esc(text)}</title>" if text else ""
+
+
+def _gap(a: float, b: float) -> float:
+    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+
+@dataclass
+class _Mark:
+    """One dot: a planet's start, end or station."""
+
+    body: str
+    what: str                          # start, end, R, D
+    lon: float
+    day: date
+    r: float = 0.0
+    r_in: float = 0.0                  # inner edge of its band, where the leader leaves
+
+    @property
+    def is_station(self) -> bool:
+        return self.what in ("R", "D")
+
+    @property
+    def sentence(self) -> str:
+        return {"R": "turns retrograde", "D": "turns direct"}.get(self.what, self.what)
+
+    @property
+    def prefix(self) -> str:
+        return {"R": "℞ ", "D": "D "}.get(self.what, "")
+
+
+_DOT_CLASS = {"start": "tw-start", "end": "tw-end", "R": "tw-rx", "D": "tw-direct"}
+
+
+def _marks(name: str, body: dict, start: date, end: date, stations: bool) -> list[_Mark]:
+    out = [_Mark(name, "start", body["start_lon"], start), _Mark(name, "end", body["end_lon"], end)]
+    if stations:
+        out += [_Mark(name, "R" if s["kind"] == "R" else "D", s["lon"], date.fromisoformat(s["date"]))
+                for s in body["stations"]]
+    return out
+
+
+def render_travel_wheel_svg(
+        travel: dict, *, rising: str | None = None, chart: dict | None = None,
+        bands: Iterable[str] | None = None, rings: Iterable[str] | None = None,
+        layout: TravelLayout | None = None, show_eclipses: bool = True, show_stations: bool = True,
+        shade_retrograde: bool = True, show_natal_lines: bool = True, show_labels: str = "all",
+        show_warnings: bool = True, colors: dict | None = None, center_label: str | None = None,
+        title: str | None = None, theme: str = "auto", size: int = 1200) -> str:
+    """Draw a ``travel()`` dict as a wheel and return the SVG.
+
+    Pass exactly one of ``rising``, a sign name that becomes house 1 (whole-sign), or ``chart``, an
+    ``assemble()`` dict whose cusps and planets are drawn. ``bands`` lists the planets that share
+    the outer band and ``rings`` those with a ring each, from the outside in; leave either out for a
+    choice that suits the length of the range. ``show_labels`` is "all", "stations" or "none".
+    ``colors`` maps a planet to a hex color. ``layout`` holds the sizes. The default theme follows
+    the viewer's light or dark setting."""
+    if (rising is None) == (chart is None):
+        raise ValueError("pass exactly one of rising= or chart=")
+    if show_labels not in ("all", "stations", "none"):
+        raise ValueError(f"unknown show_labels {show_labels!r}; choose from: all, stations, none")
+    lay = layout or TravelLayout()
+    pal = resolve_palette(theme)
+    extra = _check_colors(colors)
+    start, end = date.fromisoformat(travel["start"]), date.fromisoformat(travel["end"])
+    days = (end - start).days + 1
+    names, ringed = _tracks(travel, days, None if bands is None else list(bands),
+                            None if rings is None else list(rings))
+
+    # -- orientation and houses
+    cusps: list[float] | None
+    angles: dict
+    if rising is not None:
+        sign = str(rising).strip().capitalize()
+        if sign not in SIGN_NAMES:
+            raise ValueError(f"unknown sign {rising!r}; choose from: {', '.join(SIGN_NAMES)}")
+        first = SIGN_NAMES.index(sign)
+        cusps = [(first + i) % 12 * 30.0 for i in range(12)]
+        angles, label = {}, f"{sign} rising"
+    else:
+        assert chart is not None
+        zodiac = chart.get("zodiac", "tropical")
+        if zodiac != travel.get("zodiac", "tropical"):
+            raise ValueError(f"the chart is {zodiac} and the travel data {travel.get('zodiac')}")
+        cusps, angles, label = chart.get("cusps"), chart.get("angles") or {}, "birth chart"
+    whole = rising is not None or bool(cusps and _is_wholesign_cusps(cusps, angles.get("asc")))
+    pen = _Pen(cusps[0] if cusps else 0.0)
+
+    def house(lon):
+        return ", house %d" % _house_of_lon(lon, cusps) if cusps else ""
+
+    def day_label(d):
+        year = " '%02d" % (d.year % 100) if start.year != end.year else ""
+        return "%s %d%s" % (_MONTHS[d.month - 1], d.day, year)
+
+    rim = lay.zodiac_outer + (lay.natal_width if chart is not None else 0.0)
+    half = max(rim + 85.0, _HALF * lay.zodiac_outer / 520.0)
+    hub_in = lay.hub_radius - lay.hub_width
+
+    # -- the zodiac and house rings
+    for r0, r1 in ((lay.zodiac_inner, lay.zodiac_outer), (hub_in, lay.hub_radius)):
+        if pal.get("halo"):
+            for i in range(120):
+                pen.arc(r0, r1, i * 3.0, i * 3.0 + 3.0,
+                        color=_ring_color(pal, theme, 180.0 + i * 3.0 + 1.5 - pen.turn, pen.turn))
+        else:
+            pen.arc(r0, r1, 0.0, 360.0, "tw-plain")
+        for r in (r0, r1):
+            pen.circle(r, "tw-edge", 1.0)
+    houses = cusps or []
+    for i, c in enumerate(houses):
+        pen.line(pen.at(lay.hub_radius, c), pen.at(lay.zodiac_inner, c), "tw-cusp", 1.6)
+        pen.line(pen.at(hub_in, c), pen.at(lay.hub_radius, c), "tw-edge", 1.2)
+        middle = c + (houses[(i + 1) % 12] - c) % 360.0 / 2.0
+        pen.text(pen.at((hub_in + lay.hub_radius) / 2.0, middle), str(i + 1), 19, edge=False)
+    for i in range(12):
+        lon = i * 30.0
+        if not whole:
+            pen.line(pen.at(lay.zodiac_inner, lon), pen.at(lay.zodiac_outer, lon), "tw-edge", 1.4)
+        pen.text(pen.at((lay.zodiac_inner + lay.zodiac_outer) / 2.0, lon + (0.0 if whole else 15.0)),
+                 SIGN_GLYPHS[i] + _VS, 32, symbol=True, edge=False,
+                 tip=SIGN_NAMES[i] + (house(lon) if whole else ""))
+
+    if chart is not None:
+        _draw_natal(pen, lay, chart, angles, rim, house, show_natal_lines)
+
+    # -- bands and rings
+    arcs = {n: (travel["bodies"][n]["low"], travel["bodies"][n]["high"]) for n in names}
+    edges: dict[str, tuple[float, float]] = {}
+    for n, (lane, count) in _lanes(arcs).items():
+        width = (lay.band_width - 2.0 * (count - 1)) / count
+        top = lay.band_outer - lane * (width + 2.0)
+        edges[n] = (top - width, top)
+    if ringed:
+        width, gap = _ring_sizes(len(ringed), lay)
+        for i, n in enumerate(ringed):
+            top = lay.ring_outer - i * (width + gap)
+            edges[n] = (top - width, top)
+
+    drawn = names + ringed
+    marks: dict[str, list[_Mark]] = {}
+    for n in drawn:
+        body, (r0, r1) = travel["bodies"][n], edges[n]
+        cls = drawn.index(n)
+        pen.arc(r0, r1, body["low"], body["high"], f"tw-p{cls}",
+                f"{n}: {_place(body['low'])} to {_place(body['high'])}")
+        for a, b in body["retrograde"] if shade_retrograde else ():
+            pen.arc(r0, r1, a, b, f"tw-r{cls}", f"{n} retrograde")
+        marks[n] = _marks(n, body, start, end, show_stations)
+        step = (r1 - r0) / 3.0 if r1 - r0 >= 15.0 else 0.0     # start and end part when they meet
+        for m in marks[n]:
+            m.r = (r0 + r1) / 2.0 + {"start": step, "end": -step}.get(m.what, 0.0)
+            m.r_in = r0
+
+    # An outer planet with no band of its own is a single dot, on the day it turns.
+    singles: list[_Mark] = []
+    if show_stations:
+        found = [s for s in travel.get("station_marks") or () if s["body"] not in drawn]
+        if bands is None and days <= 10:
+            found += [{**s, "body": n} for n in OUTER if n in travel["bodies"] and n not in drawn
+                      for s in travel["bodies"][n]["stations"]]
+        middle = lay.band_outer - lay.band_width / 2.0
+        singles = [_Mark(s["body"], "R" if s["kind"] == "R" else "D", s["lon"],
+                         date.fromisoformat(s["date"]), middle, middle - lay.dot_radius) for s in found]
+
+    def labels(items, gap, radius, room, size, draw):
+        shown = [m for m in items if show_labels == "all" or (show_labels == "stations" and m.is_station)]
+        size = min([size] + [size * room / text_width(words(m), size) for m in shown])
+        spots = {i: d for i, _, d in _spread([(i, m.lon % 360.0) for i, m in enumerate(shown)], min_gap=gap)}
+        for i, m in enumerate(shown):
+            ends = pen.at(m.r_in - 1.0, m.lon), pen.at(radius + 2.0, spots[i])
+            if m.body in ringed and m.body != ringed[-1]:      # shows across the rings inside it
+                pen.line(*ends, "tw-gap", 4.5)
+            pen.line(pen.at(m.r, m.lon), ends[0])
+            pen.line(*ends)
+        for m in items:
+            r0, r1 = edges.get(m.body, (0.0, 99.0))
+            pen.dot(pen.at(m.r, m.lon), min(lay.dot_radius, max(3.4, (r1 - r0) * 0.4)), _DOT_CLASS[m.what],
+                    f"{m.body} {m.sentence}, {day_label(m.day)}, {_place(m.lon)}{house(m.lon)}")
+        for i, m in enumerate(shown):
+            draw(m, radius, spots[i], size)
+
+    def words(m):
+        when = f"{m.prefix}{day_label(m.day)}"
+        return f"☿ {when}" if m.body in ringed else f"{when} · {_deg(m.lon)}"
+
+    def band_label(m, radius, lon, size):
+        pen.radial(radius, lon, words(m), size)
+
+    def ring_label(m, radius, lon, size):
+        glyph = f'<tspan font-family="{SYM_FAMILY}">{_glyph(m.body)}</tspan>'
+        pen.radial(radius, lon, [f"{glyph} {m.prefix}{day_label(m.day)}", _deg(m.lon)], size)
+
+    outside = lay.band_outer - lay.band_width - 10.0
+    labels([m for n in names for m in marks[n]] + singles, lay.label_gap, outside,
+           outside - (lay.ring_outer if ringed else lay.hub_radius) - 5.0, lay.label_size, band_label)
+    labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, lay.hub_radius + _RING_LABEL,
+           _RING_LABEL - 5.0, lay.ring_label_size, ring_label)
+
+    # -- planet symbols: outside the shared band, and on the rings
+    middles = [(n, (arcs[n][0] + arcs[n][1]) / 2.0 % 360.0) for n in names]
+    middles += [(f"{i}", m.lon % 360.0) for i, m in enumerate(singles)]
+    for key, _, lon in _spread(middles, min_gap=4.6):
+        body = key if key in arcs else singles[int(key)].body
+        pen.text(pen.at((lay.band_outer + lay.zodiac_inner) / 2.0 + 2.0, lon), _glyph(body), 32,
+                 symbol=True, tip=body)
+    _ring_symbols(pen, lay, travel, ringed, edges, marks, len(names))
+
+    if show_eclipses:
+        _draw_eclipses(pen, travel.get("eclipses") or [], rim,
+                       rim if chart is not None else lay.zodiac_inner, day_label, house, show_labels == "all")
+
+    # -- words
+    center = [center_label] if center_label is not None else _range_label(start, end)
+    fits = min([34.0] + [34.0 * 1.7 * hub_in / max(1.0, text_width(s, 34.0) * 1.08) for s in center])
+    pen.text((0.0, 0.0), [f"<tspan{font_attr(s)}>{_esc(s)}</tspan>" for s in center], fits, edge=False)
+    if title:
+        pen.out.append(f'<text x="{-half + 26:.0f}" y="{-half + 40:.0f}" font-size="24" '
+                       f'font-family="{TXT_FAMILY}" class="tw-ink"{font_attr(title)}>{_esc(title)}</text>')
+    if show_warnings:
+        warnings = [*(travel.get("warnings") or []), *((chart or {}).get("warnings") or [])]
+        if days > 400:
+            warnings.append(f"This wheel covers {days} days, so the faster planets lap themselves "
+                            "and their bands overlap.")
+        pen.out.append(_warn_badge(warnings, x=half - 36.0, y=-half + 36.0, scale=1.5))
+
+    full = 2.0 * half
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {full:.0f} {full:.0f}" '
+            f'width="{size}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
+            f'aria-label="{_esc(title or "planet travel, " + " ".join(_range_label(start, end)) + ", " + label)}">')
+    ground = (f'<rect x="{-half:.0f}" y="{-half:.0f}" width="{full:.0f}" height="{full:.0f}" '
+              f'fill="url(#bggrad-{SCOPE})"/>')
+    return scope_svg(head + _theme_markup(theme, 760) + _styles(theme, drawn, extra) + ground
+                     + "".join(pen.out) + "</svg>")
+
+
+def _glyph(name: str) -> str:
+    glyph = PLANET_GLYPHS.get(name)
+    return _esc(glyph + _VS if glyph else str(name)[:2])
+
+
+def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, rim: float, house, lines: bool) -> None:
+    z0, z1 = lay.zodiac_inner, lay.zodiac_outer
+    pen.arc(z1 + 1.0, rim, 0.0, 360.0, "tw-ground")
+    pen.circle(rim, "tw-edge")
+    points = [(n, b["lon"], bool(b.get("retro")) and "Node" not in n, False)
+              for n, b in (chart.get("bodies") or {}).items() if n not in _ANGLE_BODIES]
+    for near, far, key in (("Asc", "DC", "asc"), ("MC", "IC", "mc")):
+        if angles.get(key) is not None:
+            points += [(near, angles[key], False, True), (far, (angles[key] + 180.0) % 360.0, False, True)]
+    spots = {i: d for i, _, d in _spread([(i, p[1] % 360.0) for i, p in enumerate(points)], min_gap=3.5)}
+    for i, (name, lon, retro, angle) in enumerate(points):
+        if lines or angle:
+            pen.line(pen.at(lay.hub_radius, lon), pen.at(z0, lon), "tw-angle" if angle else "tw-natal", 1.3,
+                     "7 4" if angle else "2 4")
+        pen.line(pen.at(z0, lon), pen.at(z1 + 3.0, lon), width=1.6)
+        pen.line(pen.at(z1 + 3.0, lon), pen.at(z1 + 11.0, spots[i]))
+        nice = _NICE_NAMES.get(name, name)
+        star = (chart.get("bodies") or {}).get(name, {}).get("kind") == "star"
+        pen.text(pen.at(z1 + 27.0, spots[i]), _esc(name) if angle else "✦" if star else _glyph(name),
+                 17 if angle else 29, symbol=not angle, edge=False,
+                 tip=f"Birth {nice}, {_place(lon)}{house(lon)}")
+        pen.radial(z1 + 47.0, spots[i], _deg(lon) + (" ℞" if retro else ""), 14.5, outward=True, edge=False)
+
+
+def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str], edges: dict,
+                  marks: dict, first_class: int) -> None:
+    """Each ring planet's symbol, in a disc on its own band: clear of the dots, of the symbols on
+    other rings and of the leaders. An arc too short to hold it has it alongside."""
+    placed: list[tuple[float, float]] = []                     # (radius, longitude)
+    busy = [(m.r, m.lon) for n in ringed for m in marks[n]]
+
+    def room(r, lon, others):
+        """Distance to the nearest of ``others``, in drawing units."""
+        x, y = pen.at(r, lon)
+        return min([math.hypot(x - u, y - v) for u, v in (pen.at(*o) for o in others)] or [999.0])
+
+    for i, n in enumerate(ringed):
+        (r0, r1), body = edges[n], travel["bodies"][n]
+        r, disc = (r0 + r1) / 2.0, min(16.0, (r1 - r0) / 2.0 + 5.5)
+        low, span = body["low"], min(body["high"] - body["low"], 360.0)
+        clear = disc + lay.dot_radius + 3.0
+
+        def score(lon, r=r, disc=disc):
+            return min(room(r, lon, busy), room(r, lon, placed) - disc)
+
+        spots = [low + span * k / 72.0 for k in range(2, 71)]
+        best = max(spots, key=lambda lon: min(score(lon), 60.0) - _gap(lon, low + span / 2.0) / 60.0)
+        if score(best) < clear:
+            step = math.degrees(clear / r)
+            beside = [e for k in (1.0, 1.7, 2.4) for e in (low - k * step, low + span + k * step)]
+            best = next((lon for lon in beside if score(lon) >= clear - 1.0), max([*beside, best], key=score))
+        placed.append((r, best))
+        p = pen.at(r, best)
+        pen.dot(p, disc, f"tw-s{first_class + i}", n, 2.5)
+        pen.text(p, _glyph(n), disc * 1.5, symbol=True, edge=False, tip=n)
+
+
+def _draw_eclipses(pen: _Pen, eclipses: list, rim: float, tick: float, day_label, house, labels: bool) -> None:
+    spots = {i: d for i, _, d in _spread([(i, e["lon"] % 360.0) for i, e in enumerate(eclipses)], min_gap=9.0)}
+    for i, e in enumerate(eclipses):
+        name = "Solar" if e["body"] == "Sun" else "Lunar"
+        when = day_label(date.fromisoformat(e["date"]))
+        pen.line(pen.at(tick, e["lon"]), pen.at(rim + 5.0, e["lon"]), width=2)
+        pen.dot(pen.at(rim + 9.0, e["lon"]), 7.0, "tw-solar" if name == "Solar" else "tw-lunar",
+                f"{name} eclipse ({e['kind']}), {when}, {_place(e['lon'])}{house(e['lon'])}", 3)
+        if labels:
+            pen.text(pen.at(rim + 52.0, spots[i]),
+                     [name, when, _deg(e["lon"])], 14.5)
