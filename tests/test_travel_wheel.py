@@ -6,6 +6,7 @@ unknown birth time. tools/make_travel_fixture.py writes it.
 """
 import copy
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -13,8 +14,16 @@ from pathlib import Path
 import pytest
 from test_snapshots import SNAP_THEMES, _check
 
-from ephemvis import TravelLayout, render_travel_wheel_svg
-from ephemvis.travel_wheel import COLORS, OUTER, _lanes, _range_label
+from ephemvis import PALETTES, TravelLayout, render_travel_wheel_svg
+from ephemvis.travel_wheel import (
+    COLORS,
+    COLORS_DARK,
+    OUTER,
+    _lanes,
+    _legible,
+    _luminance,
+    _range_label,
+)
 
 DATA = json.loads((Path(__file__).parent / "data" / "travel.json").read_text(encoding="utf-8"))
 YEAR, YEAR_2020, MONTH, WEEK = (DATA[k] for k in ("year_2027", "year_2020", "month", "week"))
@@ -83,7 +92,7 @@ def test_week_places_every_outer_planet():
     assert not [t for t in _tips(_draw(MONTH)) if " at " in t]
     root = ET.fromstring(_draw(WEEK))
     assert not [c for c in root.iter(f"{NS}circle") if (c.findtext(f"{NS}title") or "").split(" ")[0] in OUTER]
-    assert any(t.endswith("5°06′ to 2°29′ ℞") for t in _texts(_draw(WEEK)))          # Mars, retrograde
+    assert any(t.endswith("5°06′ to2°29′ ℞") for t in _texts(_draw(WEEK)))          # Mars, retrograde
 
 
 def test_a_fast_planet_keeps_its_band_in_a_week():
@@ -132,10 +141,55 @@ def test_bad_arguments_are_refused(kw, words):
 def test_overlapping_planets_get_their_own_lanes():
     arcs = {n: (b["low"], b["high"]) for n, b in YEAR_2020["bodies"].items() if n in OUTER[1:]}
     lanes = _lanes(arcs)
-    crowded = [lanes[n] for n in ("Jupiter", "Saturn", "Pluto")]
-    assert {lane for lane, _ in crowded} == {0, 1, 2} and {count for _, count in crowded} == {3}
+    assert [lanes[n] for n in ("Pluto", "Saturn", "Jupiter")] == [(0, 3), (1, 3), (2, 3)]   # farthest outside
     assert lanes["Uranus"] == (0, 1)                                        # alone, so full width
-    assert _lanes({"a": (355.0, 365.0), "b": (3.0, 6.0)}) == {"b": (0, 2), "a": (1, 2)}   # over 0 Aries
+    assert _lanes({"a": (355.0, 365.0), "b": (3.0, 6.0)}) == {"a": (0, 2), "b": (1, 2)}   # over 0 Aries
+
+
+def _radii(svg, name):
+    """(inner, outer) radius of a planet's band."""
+    band = next(p for p in ET.fromstring(svg).iter(f"{NS}polygon")
+                if (p.findtext(f"{NS}title") or "").startswith(f"{name}: "))
+    r = [math.hypot(*map(float, pt.split(","))) for pt in band.get("points").split()]
+    return min(r), max(r)
+
+
+def _symbol(svg, name):
+    return next(t for t in ET.fromstring(svg).iter(f"{NS}text")
+                if (t.findtext(f"{NS}title") or "").split(" ")[0] == name)
+
+
+def test_overlapping_planets_stack_inward_at_full_width():
+    svg = _draw(YEAR_2020)
+    pluto, saturn, jupiter = (_radii(svg, n) for n in ("Pluto", "Saturn", "Jupiter"))
+    assert pluto[0] > saturn[1] and saturn[0] > jupiter[1] > _radii(svg, "Mars")[1]
+    assert all(hi - lo == pytest.approx(20, abs=0.5) for lo, hi in (pluto, saturn, jupiter))
+    assert any(t.startswith("♇") and "Oct 4" in t for t in _texts(svg))     # their labels say whose they are
+    assert not [t for t in _texts(svg) if t.startswith("♅") and "Aug 15" in t]
+
+
+def test_week_puts_ring_symbols_outside_their_bands():
+    svg = _draw(WEEK)
+    for name in ("Moon", "Venus", "Mercury", "Sun"):
+        t = _symbol(svg, name)
+        assert math.hypot(float(t.get("x")), float(t.get("y"))) > _radii(svg, name)[1] + 10
+
+
+# -- color
+
+def test_planet_symbols_carry_the_planet_color():
+    for svg in (_draw(WEEK), _draw(MONTH), _draw(YEAR)):
+        for name in ("Saturn", "Venus"):
+            assert re.search(r"tw-g\d+", _symbol(svg, name).get("class"))
+    assert re.search(r"\.tw-g\d+\{fill:#123456", _draw(WEEK, colors={"Saturn": "#123456"}))
+
+
+@pytest.mark.parametrize("theme", [t for t in PALETTES if t != "auto"])
+def test_symbol_colors_stand_out_from_the_ground(theme):
+    bg = PALETTES[theme]["bg"][0]
+    for color in (*COLORS.values(), *COLORS_DARK.values()):
+        high, low = sorted((_luminance(_legible(color, bg)), _luminance(bg)), reverse=True)
+        assert (high + 0.05) / (low + 0.05) >= 3.0
 
 
 # -- houses and the birth chart

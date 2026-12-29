@@ -268,11 +268,14 @@ In a range of 10 days or less, a planet on the outer band that moves less than 8
 its glyph alone, with its degree, or its station if it turns in that time. A tick on the zodiac
 ring marks the exact place, and ℞ after the degree means retrograde throughout.
 
+Planets on the outer band that overlap get a lane each, the farthest planet outermost.
+
 **Look.** A key to the right of the wheel explains the marks; `size` is the height, and
 `show_key=False` leaves the key out. `show_eclipses`, `show_stations`, `shade_retrograde`, `show_natal_lines` and
 `show_labels` ("all", "stations" or "none") turn parts off. `colors={"Mars": "#e34948"}` changes a
 planet's color and `center_label=` the words in the middle. Sizes and spacing are in
-`TravelLayout`, in units of a 1200-wide drawing:
+`TravelLayout`, in units of a 1200-wide drawing. Without a `layout`, the rings move to suit a
+short range or overlapping planets; with one, your sizes are used as given:
 
 ```python
 from ephemvis import TravelLayout

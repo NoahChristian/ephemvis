@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from ._svg import SCOPE, font_attr, scope_svg, text_width
@@ -65,6 +65,10 @@ _THIN_RING = 10.0                      # a narrower ring cannot be read
 _SHORT = 10                            # days; up to this, a banded planet that moves less than
 _STILL = 8.0                           # this many degrees is drawn as its glyph alone
 _KEY_WIDTH = 236.0
+_FAR_TO_NEAR = ("Pluto", "Neptune", "Uranus", "Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon")
+_LANE = 20.0                           # width of a lane, where planets on the band overlap
+_LANE_GAP = 4.0
+_LANES_DEEP = 100.0                    # the most that all the lanes together may take
 
 
 @dataclass(frozen=True)
@@ -118,9 +122,9 @@ def _tracks(travel: dict, days: int, bands, rings) -> tuple[list[str], list[str]
     return b, r
 
 
-def _ring_sizes(count: int, lay: TravelLayout) -> tuple[float, float]:
+def _ring_sizes(count: int, lay: TravelLayout, label: float = _RING_LABEL) -> tuple[float, float]:
     """``(width, gap)`` so that ``count`` rings fit between ``ring_outer`` and their labels."""
-    room = lay.ring_outer - (lay.hub_radius + _RING_LABEL + 8.0)
+    room = lay.ring_outer - (lay.hub_radius + label + 8.0)
     width, gap = lay.ring_width, lay.ring_gap
     if count * width + (count - 1) * gap > room:
         gap = min(gap, 4.0)
@@ -133,14 +137,15 @@ def _ring_sizes(count: int, lay: TravelLayout) -> tuple[float, float]:
 
 
 def _lanes(arcs: dict[str, tuple[float, float]], pad: float = 1.5) -> dict[str, tuple[int, int]]:
-    """``{name: (lane, lanes)}``. Arcs that overlap get lanes of their own; the rest keep the full
-    width of the band."""
+    """``{name: (lane, lanes)}``. Arcs that overlap get lanes of their own, in the order of the
+    planets' distance: the farthest is outermost."""
     def meet(a, b):
         (a0, a1), (b0, b1) = arcs[a], arcs[b]
         return (b0 - a0) % 360.0 < a1 - a0 + pad or (a0 - b0) % 360.0 < b1 - b0 + pad
 
     out: dict[str, tuple[int, int]] = {}
-    left = sorted(arcs, key=lambda n: arcs[n][0])
+    left = sorted(arcs, key=lambda n: _FAR_TO_NEAR.index(n) if n in _FAR_TO_NEAR else len(_FAR_TO_NEAR))
+    order = {n: i for i, n in enumerate(left)}
     while left:
         group, queue = [], [left.pop(0)]
         while queue:
@@ -150,9 +155,8 @@ def _lanes(arcs: dict[str, tuple[float, float]], pad: float = 1.5) -> dict[str, 
             left = [n for n in left if n not in near]
             queue += near
         lane: dict[str, int] = {}
-        for name in group:
-            taken = {lane[n] for n in lane if meet(name, n)}
-            lane[name] = next(i for i in range(len(group)) if i not in taken)
+        for name in sorted(group, key=order.__getitem__):
+            lane[name] = max([lane[n] + 1 for n in lane if meet(name, n)], default=0)
         for name in group:
             out[name] = (lane[name], max(lane.values()) + 1)
     return out
@@ -195,6 +199,24 @@ def _is_dark(pal: dict) -> bool:
     return 0.299 * r + 0.587 * g + 0.114 * b < 128
 
 
+def _luminance(color: str) -> float:
+    parts = [int(color[i:i + 2], 16) / 255.0 for i in (1, 3, 5)]
+    r, g, b = (p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _legible(color: str, bg: str) -> str:
+    """``color``, moved toward black or white until it stands out from ``bg`` by 3 to 1."""
+    ground = _luminance(bg)
+    toward = "#ffffff" if ground < 0.18 else "#000000"
+    for i in range(20):
+        c = _lerp_hex(color, toward, i * 0.05)
+        high, low = sorted((_luminance(c), ground), reverse=True)
+        if (high + 0.05) / (low + 0.05) >= 3.0:
+            return c
+    return toward
+
+
 def _rules(pal: dict, names: list[str], colors: dict) -> str:
     dark = _is_dark(pal)
     base = {**(COLORS_DARK if dark else COLORS), **colors}
@@ -216,6 +238,8 @@ def _rules(pal: dict, names: list[str], colors: dict) -> str:
         out.append(".%s .tw-p%d{fill:%s;stroke:%s}" % (SCOPE, i, c, c))
         out.append(".%s .tw-r%d{fill:%s;stroke:%s}" % (SCOPE, i, back, back))
         out.append(".%s .tw-s%d{fill:%s;stroke:%s}" % (SCOPE, i, bg, c))
+        out.append(".%s .tw-g%d{fill:%s;stroke:%s}" % (SCOPE, i, _legible(c, bg), bg))
+        out.append(".%s .tw-t%d{stroke:%s}" % (SCOPE, i, _legible(c, bg)))
     return "".join(out)
 
 
@@ -269,7 +293,7 @@ class _Pen:
                         f'stroke-width="{width}">{_tip(tip)}</circle>')
 
     def text(self, p, lines, size, *, anchor="middle", rot=None, symbol=False,
-             tip="", edge=True):
+             tip="", edge=True, cls="tw-text"):
         """``lines``: strings, one per line, or markup already escaped by the caller."""
         turn = f' transform="rotate({rot:.1f} {p[0]:.1f} {p[1]:.1f})"' if rot is not None else ""
         lines = [lines] if isinstance(lines, str) else list(lines)
@@ -279,7 +303,7 @@ class _Pen:
         halo = ' paint-order="stroke" stroke-width="4" stroke-linejoin="round"' if edge else ' stroke="none" style="stroke:none"'
         self.out.append(f'<text x="{p[0]:.1f}" y="{p[1]:.1f}"{turn} text-anchor="{anchor}" '
                         f'dominant-baseline="central" font-family="{SYM_FAMILY if symbol else TXT_FAMILY}" '
-                        f'font-size="{size:.1f}" class="tw-text"{halo}>'
+                        f'font-size="{size:.1f}" class="{cls}"{halo}>'
                         f'{_tip(tip)}{spans}</text>')
 
     def radial(self, r, lon, lines, size, *, outward=False, **kw):
@@ -359,8 +383,9 @@ def render_travel_wheel_svg(
     the outer band and ``rings`` those with a ring each, from the outside in; leave either out for a
     choice that suits the length of the range. ``size`` is the height; the key adds to the width.
     ``show_labels`` is "all", "stations" or "none".
-    ``colors`` maps a planet to a hex color. ``layout`` holds the sizes. The default theme follows
-    the viewer's light or dark setting."""
+    ``colors`` maps a planet to a hex color. ``layout`` holds the sizes; without one, they
+    adapt to a short range and to overlapping planets. The default theme follows the viewer's light
+    or dark setting."""
     if (rising is None) == (chart is None):
         raise ValueError("pass exactly one of rising= or chart=")
     if show_labels not in ("all", "stations", "none"):
@@ -372,6 +397,24 @@ def render_travel_wheel_svg(
     days = (end - start).days + 1
     names, ringed = _tracks(travel, days, None if bands is None else list(bands),
                             None if rings is None else list(rings))
+
+    arcs = {n: (travel["bodies"][n]["low"], travel["bodies"][n]["high"]) for n in names}
+    still = [n for n in names if days <= _SHORT and arcs[n][1] - arcs[n][0] < _STILL]
+    for n in still:
+        del arcs[n]
+    lanes = _lanes(arcs)
+    stacked = [n for n in names if n in lanes and lanes[n][1] > 1]
+    airy = days <= _SHORT and not arcs and layout is None      # nothing on the band but glyphs
+    ring_label_length = _RING_LABEL
+    if airy:
+        # The rings move out into the space the band left, and their labels fit on one line.
+        ring_label_length = 112.0
+        lay = replace(lay, hub_radius=140.0, ring_outer=346.0, ring_width=16.0, ring_gap=7.0, ring_label_gap=6.5)
+    elif stacked and layout is None:
+        # Lanes reach inward, so the rings and the hub make way for the labels between them.
+        inward = 11.0 * (min(3, max(lanes[n][1] for n in stacked)) - 1)
+        lay = replace(lay, hub_radius=lay.hub_radius - inward, ring_outer=lay.ring_outer - inward,
+                      ring_label_gap=lay.ring_label_gap + inward / 18.0)
 
     # -- orientation and houses
     cusps: list[float] | None
@@ -431,17 +474,15 @@ def render_travel_wheel_svg(
         _draw_natal(pen, lay, chart, angles, rim, house, show_natal_lines)
 
     # -- bands and rings
-    arcs = {n: (travel["bodies"][n]["low"], travel["bodies"][n]["high"]) for n in names}
-    still = [n for n in names if days <= _SHORT and arcs[n][1] - arcs[n][0] < _STILL]
-    for n in still:
-        del arcs[n]
     edges: dict[str, tuple[float, float]] = {}
-    for n, (lane, count) in _lanes(arcs).items():
-        width = (lay.band_width - 2.0 * (count - 1)) / count
-        top = lay.band_outer - lane * (width + 2.0)
+    for n, (lane, count) in lanes.items():
+        width, top = lay.band_width, lay.band_outer
+        if count > 1:                  # their symbols sit on the lanes, so these can start higher
+            width = min(_LANE, (_LANES_DEEP - _LANE_GAP * (count - 1)) / count)
+            top = lay.zodiac_inner - 10.0 - lane * (width + _LANE_GAP)
         edges[n] = (top - width, top)
     if ringed:
-        width, gap = _ring_sizes(len(ringed), lay)
+        width, gap = _ring_sizes(len(ringed), lay, ring_label_length)
         for i, n in enumerate(ringed):
             top = lay.ring_outer - i * (width + gap)
             edges[n] = (top - width, top)
@@ -484,7 +525,7 @@ def render_travel_wheel_svg(
         spots = {i: d for i, _, d in _spread([(i, m.lon % 360.0) for i, m in enumerate(shown)], min_gap=gap)}
         for i, m in enumerate(shown):
             ends = pen.at(m.r_in - 1.0, m.lon), pen.at(radius + 2.0, spots[i])
-            if m.body in ringed and m.body != ringed[-1]:      # shows across the rings inside it
+            if m.body in stacked or (m.body in ringed and m.body != ringed[-1]):     # crosses other bands
                 pen.line(*ends, "tw-gap", 4.5)
             pen.line(pen.at(m.r, m.lon), ends[0])
             pen.line(*ends)
@@ -499,43 +540,60 @@ def render_travel_wheel_svg(
         if m.label:
             return m.label
         when = f"{m.prefix}{day_label(m.day)}"
-        return f"☿ {when}" if m.body in ringed else f"{when} · {_deg(m.lon)}"
+        if m.body in ringed and not airy:
+            return f"☿ {when}"
+        return f"{'☿ ' if m.body in ringed or m.body in stacked else ''}{when} · {_deg(m.lon)}"
+
+    def named(m, text):
+        return (f'<tspan font-family="{SYM_FAMILY}" class="tw-g{drawn.index(m.body)}">{_glyph(m.body)}</tspan>'
+                f" {m.prefix}{text}")
 
     def band_label(m, radius, lon, size):
-        pen.radial(radius, lon, words(m), size)
+        one_line = f"{day_label(m.day)} · {_deg(m.lon)}"
+        pen.radial(radius, lon, named(m, one_line) if m.body in stacked else words(m), size)
 
     def ring_label(m, radius, lon, size):
-        glyph = f'<tspan font-family="{SYM_FAMILY}">{_glyph(m.body)}</tspan>'
-        pen.radial(radius, lon, [f"{glyph} {m.prefix}{day_label(m.day)}", _deg(m.lon)], size)
+        day, degree = day_label(m.day), _deg(m.lon)
+        pen.radial(radius, lon, [named(m, f"{day} · {degree}")] if airy else [named(m, day), degree], size)
 
-    outside = lay.band_outer - lay.band_width - 10.0
+    outside = min([lay.band_outer - lay.band_width] + [edges[n][0] for n in stacked]) - 10.0
     labels([m for n in names for m in marks[n]] + singles, lay.label_gap, outside,
-           outside - (lay.ring_outer if ringed else lay.hub_radius) - 5.0, lay.label_size, band_label)
-    labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, lay.hub_radius + _RING_LABEL,
-           _RING_LABEL - 5.0, lay.ring_label_size, ring_label)
+           outside - (lay.ring_outer if ringed else lay.hub_radius) - (13.0 if stacked else 5.0),
+           lay.label_size, band_label)
+    labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, lay.hub_radius + ring_label_length,
+           ring_label_length - 5.0, lay.ring_label_size, ring_label)
 
     # -- planet symbols: outside the shared band, and on the rings
-    middles = [(n, (low + high) / 2.0 % 360.0) for n, (low, high) in arcs.items()]
+    middles = [(n, (low + high) / 2.0 % 360.0) for n, (low, high) in arcs.items() if n not in stacked]
     middles += [(f"{i}", m.lon % 360.0) for i, m in enumerate(singles)]
+    beside: list[tuple[float, float]] = []                     # what the lanes' symbols keep clear of
     for key, _, lon in _spread(middles, min_gap=4.6):
         body = key if key in arcs else singles[int(key)].body
-        pen.text(pen.at((lay.band_outer + lay.zodiac_inner) / 2.0 + 2.0, lon), _glyph(body), 32,
-                 symbol=True, tip=body)
-    _ring_symbols(pen, lay, travel, ringed, edges, marks, len(names))
+        beside.append(((lay.band_outer + lay.zodiac_inner) / 2.0 + 2.0, lon))
+        pen.text(pen.at(*beside[-1]), _glyph(body), 32, symbol=True, tip=body,
+                 cls=f"tw-g{drawn.index(body)}" if body in drawn else "tw-text")
+    _ring_symbols(pen, lay, travel, stacked, edges, marks, drawn, beside)
 
     # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label.
     z = lay.zodiac_inner
     labeled = [m for m in glyphs if show_labels == "all" or (show_labels == "stations" and m.is_station)]
-    room = z - 59.0 - (lay.ring_outer if ringed else lay.hub_radius)
-    fit = min([lay.label_size] + [lay.label_size * room / text_width(words(m), lay.label_size) for m in labeled])
-    for i, _, lon in _spread([(i, m.lon % 360.0) for i, m in enumerate(glyphs)], min_gap=4.6):
+    taken: list[tuple[float, float]] = []                      # what the rings' symbols keep clear of
+    for i, _, lon in _spread([(i, m.lon % 360.0) for i, m in enumerate(glyphs)], min_gap=5.2):
         m = glyphs[i]
         where = (f"at {m.label} {_place(m.lon).split()[1]}" if m.what == "at"
                  else f"{m.sentence}, {day_label(m.day)}, {_place(m.lon)}")
-        pen.line(pen.at(z, m.lon), pen.at(z - 14.0, lon))
-        pen.text(pen.at(z - 32.0, lon), _glyph(m.body), 32, symbol=True, tip=f"{m.body} {where}{house(m.lon)}")
+        own = drawn.index(m.body) if m.body in drawn else None
+        pen.line(pen.at(z, m.lon), pen.at(z - 12.0, lon), "tw-line" if own is None else f"tw-t{own}", 3.0)
+        pen.text(pen.at(z - 33.0, lon), _glyph(m.body), 40, symbol=True, tip=f"{m.body} {where}{house(m.lon)}",
+                 cls="tw-text" if own is None else f"tw-g{own}")
         if m in labeled:
-            pen.radial(z - 54.0, lon, words(m), fit)
+            pen.radial(z - 58.0, lon, m.label.replace(" to ", " to|").split("|") if m.label
+                       else [f"{m.prefix}{day_label(m.day)}", _deg(m.lon)], lay.label_size)
+            taken += [(z - 58.0 - k, lon) for k in (15.0, 35.0, 55.0)]
+    if airy:
+        _outside_symbols(pen, travel, ringed, edges, marks, drawn, taken)
+    else:
+        _ring_symbols(pen, lay, travel, ringed, edges, marks, drawn)
 
     if show_eclipses:
         _draw_eclipses(pen, travel.get("eclipses") or [], rim,
@@ -563,7 +621,7 @@ def render_travel_wheel_svg(
         shown += ["still"] if any(m.label.endswith("℞") for m in labeled) else []
         shown += [f"glyph {m.what}" for m in labeled if m.is_station]
         backward = [i for i, n in enumerate(drawn) if n not in still and travel["bodies"][n]["retrograde"]]
-        _draw_key(pen, half, drawn, still, shown, backward if shade_retrograde else [],
+        _draw_key(pen, half, drawn, shown, backward if shade_retrograde else [],
                   [e["body"] for e in travel.get("eclipses") or []] if show_eclipses else [],
                   chart is not None and show_natal_lines, bool(angles), day_label(start), day_label(end))
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {wide:.0f} {full:.0f}" '
@@ -575,11 +633,11 @@ def render_travel_wheel_svg(
                      + "".join(pen.out) + "</svg>")
 
 
-def _draw_key(pen: _Pen, left: float, drawn: list[str], still: list[str], dots: list[str],
+def _draw_key(pen: _Pen, left: float, drawn: list[str], dots: list[str],
               backward: list[int], eclipses: list[str], natal: bool, angles: bool, first: str, last: str) -> None:
     """What each mark means, to the right of the wheel. It lists only what the wheel shows."""
     groups: list[tuple[str, list[tuple[str, str, str]]]] = []      # (heading, [(mark, class, words)])
-    planets = [("" if n in still else "band", f"tw-p{i}", n) for i, n in enumerate(drawn)]
+    planets = [("band", f"tw-p{i}", n) for i, n in enumerate(drawn)]
     if backward:
         planets.append(("band", f"tw-r{backward[0]}", "Darker: retrograde"))
     if "still" in dots:
@@ -613,11 +671,12 @@ def _draw_key(pen: _Pen, left: float, drawn: list[str], still: list[str], dots: 
                 pen.dot((x + 13.0, y), 6.0, cls)
             elif mark in ("℞", "D"):
                 pen.text((x + 13.0, y), mark, 18, edge=False)
-            elif mark:
+            else:
                 pen.line((x, y), (x + 26.0, y), cls, 1.6, "7 4" if mark == "dash" else "2 4")
             at = x + 38.0
             if heading == "Planets" and words in drawn:
-                pen.text((at + 10.0, y), _glyph(words), 22, symbol=True, edge=False)
+                pen.text((at + 10.0, y), _glyph(words), 22, symbol=True, edge=False,
+                         cls=f"tw-g{drawn.index(words)}")
                 at += 28.0
             pen.text((at, y), f"<tspan{font_attr(words)}>{_esc(words)}</tspan>", 16, anchor="start", edge=False)
             y += row
@@ -654,18 +713,18 @@ def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, rim: fl
 
 
 def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str], edges: dict,
-                  marks: dict, first_class: int) -> None:
+                  marks: dict, drawn: list[str], avoid=()) -> None:
     """Each ring planet's symbol, in a disc on its own band: clear of the dots, of the symbols on
     other rings and of the leaders. An arc too short to hold it has it alongside."""
     placed: list[tuple[float, float]] = []                     # (radius, longitude)
-    busy = [(m.r, m.lon) for n in ringed for m in marks[n]]
+    busy = [(m.r, m.lon) for n in ringed for m in marks[n]] + list(avoid)
 
     def room(r, lon, others):
         """Distance to the nearest of ``others``, in drawing units."""
         x, y = pen.at(r, lon)
         return min([math.hypot(x - u, y - v) for u, v in (pen.at(*o) for o in others)] or [999.0])
 
-    for i, n in enumerate(ringed):
+    for n in ringed:
         (r0, r1), body = edges[n], travel["bodies"][n]
         r, disc = (r0 + r1) / 2.0, min(16.0, (r1 - r0) / 2.0 + 5.5)
         low, span = body["low"], min(body["high"] - body["low"], 360.0)
@@ -682,8 +741,35 @@ def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str],
             best = next((lon for lon in beside if score(lon) >= clear - 1.0), max([*beside, best], key=score))
         placed.append((r, best))
         p = pen.at(r, best)
-        pen.dot(p, disc, f"tw-s{first_class + i}", n, 2.5)
-        pen.text(p, _glyph(n), disc * 1.5, symbol=True, edge=False, tip=n)
+        pen.dot(p, disc, f"tw-s{drawn.index(n)}", n, 2.5)
+        pen.text(p, _glyph(n), disc * 1.5, symbol=True, edge=False, tip=n, cls=f"tw-g{drawn.index(n)}")
+
+
+def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, marks: dict,
+                     drawn: list[str], taken: list[tuple[float, float]]) -> None:
+    """Each ring planet's symbol just outside its band, near the middle of the arc, where it is
+    clear of the other bands, the dots and the labels in ``taken``."""
+    size = 30.0
+    solid = [(*pen.at(r, lon), 17.0) for r, lon in taken]      # (x, y, radius) of what is in the way
+    solid += [(*pen.at(m.r, m.lon), 6.0) for n in ringed for m in marks[n]]
+    for n in ringed:
+        (r0, r1), body = edges[n], travel["bodies"][n]
+        k = max(1, int((body["high"] - body["low"]) / 1.5))
+        solid += [(*pen.at((r0 + r1) / 2.0, body["low"] + (body["high"] - body["low"]) * i / k), (r1 - r0) / 2.0)
+                  for i in range(k + 1)]
+    for n in ringed:
+        (_, r1), body = edges[n], travel["bodies"][n]
+        low, high = body["low"], min(body["high"], body["low"] + 360.0)
+
+        def clear(spot):
+            x, y = pen.at(*spot)
+            return min(math.hypot(x - u, y - v) - rad for u, v, rad in solid)
+
+        middle, reach = (low + high) / 2.0, max((high - low) / 2.0, 1.0) + 8.0
+        spots = [(r1 + out, middle + reach * i / 24.0) for out in (15.0, 20.0) for i in range(-24, 25)]
+        best = max(spots, key=lambda s: min(clear(s), 13.0) - _gap(s[1], middle) / 40.0)
+        solid.append((*pen.at(*best), size / 2.0))
+        pen.text(pen.at(*best), _glyph(n), size, symbol=True, tip=n, cls=f"tw-g{drawn.index(n)}")
 
 
 def _draw_eclipses(pen: _Pen, eclipses: list, rim: float, tick: float, day_label, house, labels: bool) -> None:
