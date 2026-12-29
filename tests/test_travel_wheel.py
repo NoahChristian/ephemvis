@@ -175,6 +175,16 @@ def test_week_puts_ring_symbols_outside_their_bands():
         assert math.hypot(float(t.get("x")), float(t.get("y"))) > _radii(svg, name)[1] + 10
 
 
+def test_ring_symbols_go_outside_where_there_is_room():
+    def outside(svg, name):
+        t = _symbol(svg, name)
+        return math.hypot(float(t.get("x")), float(t.get("y"))) > _radii(svg, name)[1] + 10
+    year = _draw(YEAR)
+    assert outside(year, "Mars") and outside(year, "Venus")
+    assert not outside(year, "Mercury")                     # Venus circles the whole wheel around it
+    assert outside(_draw(MONTH), "Moon")
+
+
 # -- color
 
 def test_planet_symbols_carry_the_planet_color():

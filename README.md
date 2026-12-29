@@ -268,7 +268,8 @@ In a range of 10 days or less, a planet on the outer band that moves less than 8
 its glyph alone, with its degree, or its station if it turns in that time. A tick on the zodiac
 ring marks the exact place, and ℞ after the degree means retrograde throughout.
 
-Planets on the outer band that overlap get a lane each, the farthest planet outermost.
+Planets on the outer band that overlap get a lane each, the farthest planet outermost. A ring's
+symbol sits just outside it where there is room, and on it where another ring is in the way.
 
 **Look.** A key to the right of the wheel explains the marks; `size` is the height, and
 `show_key=False` leaves the key out. `show_eclipses`, `show_stations`, `shade_retrograde`, `show_natal_lines` and

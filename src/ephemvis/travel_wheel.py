@@ -519,6 +519,8 @@ def render_travel_wheel_svg(
     if days <= _SHORT:
         glyphs, singles = glyphs + singles, []
 
+    taken: list[tuple[float, float, float]] = []    # (radius, longitude, size) of labels outside the rings
+
     def labels(items, gap, radius, room, size, draw):
         shown = [m for m in items if show_labels == "all" or (show_labels == "stations" and m.is_station)]
         size = min([size] + [size * room / text_width(words(m), size) for m in shown])
@@ -535,6 +537,9 @@ def render_travel_wheel_svg(
                     f"{m.body} {m.sentence}, {day_label(m.day)}, {_place(m.lon)}{house(m.lon)}")
         for i, m in enumerate(shown):
             draw(m, radius, spots[i], size)
+            if m.body not in ringed:
+                length = text_width(words(m), size)
+                taken.extend((radius - length * k / 10.0, spots[i], size / 2.0) for k in range(11))
 
     def words(m):
         if m.label:
@@ -577,7 +582,6 @@ def render_travel_wheel_svg(
     # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label.
     z = lay.zodiac_inner
     labeled = [m for m in glyphs if show_labels == "all" or (show_labels == "stations" and m.is_station)]
-    taken: list[tuple[float, float]] = []                      # what the rings' symbols keep clear of
     for i, _, lon in _spread([(i, m.lon % 360.0) for i, m in enumerate(glyphs)], min_gap=5.2):
         m = glyphs[i]
         where = (f"at {m.label} {_place(m.lon).split()[1]}" if m.what == "at"
@@ -589,11 +593,10 @@ def render_travel_wheel_svg(
         if m in labeled:
             pen.radial(z - 58.0, lon, m.label.replace(" to ", " to|").split("|") if m.label
                        else [f"{m.prefix}{day_label(m.day)}", _deg(m.lon)], lay.label_size)
-            taken += [(z - 58.0 - k, lon) for k in (15.0, 35.0, 55.0)]
-    if airy:
-        _outside_symbols(pen, travel, ringed, edges, marks, drawn, taken)
-    else:
-        _ring_symbols(pen, lay, travel, ringed, edges, marks, drawn)
+            taken += [(z - 58.0 - k, lon, 17.0) for k in (15.0, 35.0, 55.0)]
+    outer = _outside_symbols(pen, travel, ringed, edges, marks, drawn, taken, airy)
+    _ring_symbols(pen, lay, travel, [n for n in ringed if n not in outer], edges, marks, drawn,
+                  [*outer.values(), *((m.r, m.lon) for n in outer for m in marks[n])])
 
     if show_eclipses:
         _draw_eclipses(pen, travel.get("eclipses") or [], rim,
@@ -746,11 +749,14 @@ def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str],
 
 
 def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, marks: dict,
-                     drawn: list[str], taken: list[tuple[float, float]]) -> None:
+                     drawn: list[str], taken: list[tuple[float, float, float]],
+                     always: bool) -> dict[str, tuple[float, float]]:
     """Each ring planet's symbol just outside its band, near the middle of the arc, where it is
-    clear of the other bands, the dots and the labels in ``taken``."""
+    clear of the other bands, the dots and the labels in ``taken``. A planet with no such place is
+    left for :func:`_ring_symbols`, unless ``always``. Returns where the symbols went."""
+    placed: dict[str, tuple[float, float]] = {}
     size = 30.0
-    solid = [(*pen.at(r, lon), 17.0) for r, lon in taken]      # (x, y, radius) of what is in the way
+    solid = [(*pen.at(r, lon), rad) for r, lon, rad in taken]      # (x, y, radius) of what is in the way
     solid += [(*pen.at(m.r, m.lon), 6.0) for n in ringed for m in marks[n]]
     for n in ringed:
         (r0, r1), body = edges[n], travel["bodies"][n]
@@ -766,10 +772,14 @@ def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, ma
             return min(math.hypot(x - u, y - v) - rad for u, v, rad in solid)
 
         middle, reach = (low + high) / 2.0, max((high - low) / 2.0, 1.0) + 8.0
-        spots = [(r1 + out, middle + reach * i / 24.0) for out in (15.0, 20.0) for i in range(-24, 25)]
+        spots = [(r1 + out, middle + reach * i / 48.0) for out in (15.0, 20.0) for i in range(-48, 49)]
         best = max(spots, key=lambda s: min(clear(s), 13.0) - _gap(s[1], middle) / 40.0)
+        if clear(best) < 12.0 and not always:
+            continue
+        placed[n] = best
         solid.append((*pen.at(*best), size / 2.0))
         pen.text(pen.at(*best), _glyph(n), size, symbol=True, tip=n, cls=f"tw-g{drawn.index(n)}")
+    return placed
 
 
 def _draw_eclipses(pen: _Pen, eclipses: list, rim: float, tick: float, day_label, house, labels: bool) -> None:
