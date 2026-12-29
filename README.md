@@ -252,8 +252,9 @@ natal = assemble(resolve(date=(1990, 5, 15), time=(14, 30), place="New York, NY"
 personal = render_travel_wheel_svg(t, chart=natal)  # over a birth chart, in its own house system
 ```
 
-Pass either `rising` or `chart`. With a birth chart, the person's planets and angles fill an outer
-ring, and dotted lines carry them inward to show which bands cross them. If the birth time is
+Pass either `rising` or `chart`. With a birth chart, the person's planets and angles sit around
+the house ring, inside a thin circle. The current planets are outside it, and dotted lines carry
+the birth planets outward to show which bands cross them. If the birth time is
 unknown, the wheel leaves out the houses and angles.
 
 **Which planets.** `bands` lists the planets that share the outer band, and `rings` those with a

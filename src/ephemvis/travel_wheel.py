@@ -90,7 +90,7 @@ class TravelLayout:
     label_gap: float = 2.9
     ring_label_gap: float = 9.5
     dot_radius: float = 5.0
-    natal_width: float = 102.0         # the birth chart ring
+    natal_width: float = 94.0          # the birth chart, around the house ring; all else moves out by it
 
 
 # -- choosing what to draw -----------------------------------------------------
@@ -122,9 +122,9 @@ def _tracks(travel: dict, days: int, bands, rings) -> tuple[list[str], list[str]
     return b, r
 
 
-def _ring_sizes(count: int, lay: TravelLayout, label: float = _RING_LABEL) -> tuple[float, float]:
+def _ring_sizes(count: int, lay: TravelLayout, label: float, core: float) -> tuple[float, float]:
     """``(width, gap)`` so that ``count`` rings fit between ``ring_outer`` and their labels."""
-    room = lay.ring_outer - (lay.hub_radius + label + 8.0)
+    room = lay.ring_outer - (core + label + 8.0)
     width, gap = lay.ring_width, lay.ring_gap
     if count * width + (count - 1) * gap > room:
         gap = min(gap, 4.0)
@@ -229,7 +229,8 @@ def _rules(pal: dict, names: list[str], colors: dict) -> str:
               "tw-solar": "#f0a500", "tw-lunar": "#8d88a3" if dark else ink,
               "tw-cusp": _lerp_hex(bg, pal["hdiv"], 0.55), "tw-edge": pal["hdiv"], "tw-natal": pal["hdiv"],
               "tw-angle": _lerp_hex(pal["hdiv"], ink, 0.5), "tw-text": bg}
-    fill["tw-text"] = ink
+    fill["tw-text"] = fill["tw-birth"] = ink
+    stroke["tw-birth"] = fill["tw-ground"]
     out = [".%s .%s{fill:%s}" % (SCOPE, k, v) for k, v in fill.items()]
     out += [".%s .%s{stroke:%s}" % (SCOPE, k, v) for k, v in stroke.items()]
     for i, name in enumerate(names):
@@ -409,12 +410,21 @@ def render_travel_wheel_svg(
     if airy:
         # The rings move out into the space the band left, and their labels fit on one line.
         ring_label_length = 112.0
-        lay = replace(lay, hub_radius=140.0, ring_outer=346.0, ring_width=16.0, ring_gap=7.0, ring_label_gap=6.5)
+        lay = replace(lay, hub_radius=140.0, ring_outer=346.0, ring_width=16.0, ring_gap=7.0, ring_label_gap=7.4)
     elif stacked and layout is None:
         # Lanes reach inward, so the rings and the hub make way for the labels between them.
         inward = 11.0 * (min(3, max(lanes[n][1] for n in stacked)) - 1)
         lay = replace(lay, hub_radius=lay.hub_radius - inward, ring_outer=lay.ring_outer - inward,
                       ring_label_gap=lay.ring_label_gap + inward / 18.0)
+    core = lay.hub_radius                                      # the current planets start outside this
+    if chart is not None:
+        push = lay.natal_width
+        core += push
+        # Farther out, the same label takes fewer degrees.
+        lay = replace(lay, zodiac_outer=lay.zodiac_outer + push, zodiac_inner=lay.zodiac_inner + push,
+                      band_outer=lay.band_outer + push, ring_outer=lay.ring_outer + push,
+                      ring_label_gap=lay.ring_label_gap * (core - push + 8.0) / (core + 8.0),
+                      label_gap=lay.label_gap * lay.ring_outer / (lay.ring_outer + push))
 
     # -- orientation and houses
     cusps: list[float] | None
@@ -442,7 +452,7 @@ def render_travel_wheel_svg(
         year = " '%02d" % (d.year % 100) if start.year != end.year else ""
         return "%s %d%s" % (_MONTHS[d.month - 1], d.day, year)
 
-    rim = lay.zodiac_outer + (lay.natal_width if chart is not None else 0.0)
+    rim = lay.zodiac_outer
     half = max(rim + 85.0, _HALF * lay.zodiac_outer / 520.0)
     hub_in = lay.hub_radius - lay.hub_width
 
@@ -471,7 +481,7 @@ def render_travel_wheel_svg(
                  tip=SIGN_NAMES[i] + (house(lon) if whole else ""))
 
     if chart is not None:
-        _draw_natal(pen, lay, chart, angles, rim, house, show_natal_lines)
+        _draw_natal(pen, lay, chart, angles, core, house, show_natal_lines)
 
     # -- bands and rings
     edges: dict[str, tuple[float, float]] = {}
@@ -482,7 +492,7 @@ def render_travel_wheel_svg(
             top = lay.zodiac_inner - 10.0 - lane * (width + _LANE_GAP)
         edges[n] = (top - width, top)
     if ringed:
-        width, gap = _ring_sizes(len(ringed), lay, ring_label_length)
+        width, gap = _ring_sizes(len(ringed), lay, ring_label_length, core)
         for i, n in enumerate(ringed):
             top = lay.ring_outer - i * (width + gap)
             edges[n] = (top - width, top)
@@ -563,9 +573,9 @@ def render_travel_wheel_svg(
 
     outside = min([lay.band_outer - lay.band_width] + [edges[n][0] for n in stacked]) - 10.0
     labels([m for n in names for m in marks[n]] + singles, lay.label_gap, outside,
-           outside - (lay.ring_outer if ringed else lay.hub_radius) - (13.0 if stacked else 5.0),
+           outside - (lay.ring_outer if ringed else core) - (13.0 if stacked else 5.0),
            lay.label_size, band_label)
-    labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, lay.hub_radius + ring_label_length,
+    labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, core + ring_label_length,
            ring_label_length - 5.0, lay.ring_label_size, ring_label)
 
     # -- planet symbols: outside the shared band, and on the rings
@@ -599,8 +609,7 @@ def render_travel_wheel_svg(
                   [*outer.values(), *((m.r, m.lon) for n in outer for m in marks[n])])
 
     if show_eclipses:
-        _draw_eclipses(pen, travel.get("eclipses") or [], rim,
-                       rim if chart is not None else lay.zodiac_inner, day_label, house, show_labels == "all")
+        _draw_eclipses(pen, travel.get("eclipses") or [], rim, lay.zodiac_inner, day_label, house, show_labels == "all")
 
     # -- words
     center = [center_label] if center_label is not None else _range_label(start, end)
@@ -691,28 +700,35 @@ def _glyph(name: str) -> str:
     return _esc(glyph + _VS if glyph else str(name)[:2])
 
 
-def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, rim: float, house, lines: bool) -> None:
-    z0, z1 = lay.zodiac_inner, lay.zodiac_outer
-    pen.arc(z1 + 1.0, rim, 0.0, 360.0, "tw-ground")
-    pen.circle(rim, "tw-edge")
+def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: float, house, lines: bool) -> None:
+    """The birth planets and angles, between the house ring and a thin circle at ``core``. Their
+    lines run outward from there, across the bands."""
+    hub = lay.hub_radius
+    pen.arc(hub, core, 0.0, 360.0, "tw-ground")
+    for c in chart.get("cusps") or []:
+        pen.line(pen.at(hub, c), pen.at(core, c), "tw-cusp", 1.6)
+    pen.circle(hub, "tw-edge", 1.0)
+    pen.circle(core, "tw-edge")
     points = [(n, b["lon"], bool(b.get("retro")) and "Node" not in n, False)
               for n, b in (chart.get("bodies") or {}).items() if n not in _ANGLE_BODIES]
     for near, far, key in (("Asc", "DC", "asc"), ("MC", "IC", "mc")):
         if angles.get(key) is not None:
             points += [(near, angles[key], False, True), (far, (angles[key] + 180.0) % 360.0, False, True)]
-    spots = {i: d for i, _, d in _spread([(i, p[1] % 360.0) for i, p in enumerate(points)], min_gap=3.5)}
+    gap = math.degrees(max(27.0 / (core - 24.0), 15.0 / (hub + 6.0)))      # glyphs, then degrees, clear
+    spots = {i: d for i, _, d in _spread([(i, p[1] % 360.0) for i, p in enumerate(points)], min_gap=gap)}
     for i, (name, lon, retro, angle) in enumerate(points):
         if lines or angle:
-            pen.line(pen.at(lay.hub_radius, lon), pen.at(z0, lon), "tw-angle" if angle else "tw-natal", 1.3,
+            pen.line(pen.at(core, lon), pen.at(lay.zodiac_inner, lon), "tw-angle" if angle else "tw-natal", 1.3,
                      "7 4" if angle else "2 4")
-        pen.line(pen.at(z0, lon), pen.at(z1 + 3.0, lon), width=1.6)
-        pen.line(pen.at(z1 + 3.0, lon), pen.at(z1 + 11.0, spots[i]))
+        pen.line(pen.at(core, lon), pen.at(core - 9.0, spots[i]), width=1.6)
         nice = _NICE_NAMES.get(name, name)
         star = (chart.get("bodies") or {}).get(name, {}).get("kind") == "star"
-        pen.text(pen.at(z1 + 27.0, spots[i]), _esc(name) if angle else "✦" if star else _glyph(name),
-                 17 if angle else 29, symbol=not angle, edge=False,
+        pen.text(pen.at(core - 24.0, spots[i]), _esc(name) if angle else "✦" if star else _glyph(name),
+                 15 if angle else 27, symbol=not angle, cls="tw-birth",
                  tip=f"Birth {nice}, {_place(lon)}{house(lon)}")
-        pen.radial(z1 + 47.0, spots[i], _deg(lon) + (" ℞" if retro else ""), 14.5, outward=True, edge=False)
+        text = _deg(lon) + (" ℞" if retro else "")
+        room = core - 41.0 - hub - 4.0
+        pen.radial(core - 41.0, spots[i], text, min(14.0, 14.0 * room / text_width(text, 14.0)), cls="tw-birth")
 
 
 def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str], edges: dict,

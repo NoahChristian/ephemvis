@@ -212,6 +212,25 @@ def test_house_numbers_come_from_the_cusps():
     assert (placidus["Birth Asc"], whole["Birth Asc"]) == ("1", "1")
 
 
+@pytest.mark.parametrize("travel", [YEAR, YEAR_2020, MONTH, WEEK])
+@pytest.mark.parametrize("chart", [PLACIDUS, WHOLE, UNKNOWN])
+def test_birth_planets_sit_inside_the_current_ones(travel, chart):
+    svg = _draw(travel, chart=chart)
+    root = ET.fromstring(svg)
+
+    def radius(t):
+        return math.hypot(float(t.get("x")), float(t.get("y")))
+    birth = [radius(t) for t in root.iter(f"{NS}text") if (t.findtext(f"{NS}title") or "").startswith("Birth ")]
+    assert len(birth) >= len(chart["bodies"])
+    separators = [float(c.get("r")) for c in root.iter(f"{NS}circle") if c.get("fill") == "none"]
+    now = min(_radii(svg, n)[0] for n in _banded(svg))
+    assert any(max(birth) < r < now for r in separators)
+
+
+def test_a_custom_layout_still_fits_a_birth_chart():
+    ET.fromstring(_draw(chart=PLACIDUS, layout=TravelLayout(hub_radius=140, label_size=16)))
+
+
 def test_unknown_birth_time_keeps_the_planets_only():
     tips, texts = _tips(_draw(chart=UNKNOWN)), _texts(_draw(chart=UNKNOWN))
     assert "Birth Sun, 24°33′ Taurus" in tips
