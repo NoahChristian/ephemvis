@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-travel_wheel.py — how far each planet travels over a range of dates, as an SVG wheel.  [SHIP]
+transit_wheel.py — how far each planet moves over a range of dates, as an SVG wheel.  [SHIP]
 
-Takes the dict from ``openephem.travel.travel()`` (or any dict of that shape) and draws each planet
+Takes the dict from ``openephem.transits.transit_arcs()`` (or any dict of that shape) and draws each planet
 as a colored band over the degrees it covers, with dots where it starts, ends and turns retrograde
 or direct. Eclipses sit outside the zodiac ring. The wheel is set to a rising sign, or to a birth
 chart, whose planets then fill an outer ring.
@@ -60,7 +60,7 @@ _OTHER = "#7a828c"                     # a body with no color of its own
 _VS = "\ufe0e"                         # asks for the text form of a symbol, not the emoji
 _ANGLE_BODIES = {"Ascendant", "Descendant", "Midheaven", "ImumCoeli"}   # drawn as angles
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-_HALF = 600.0                          # TravelLayout units are those of a 1200-wide drawing
+_HALF = 600.0                          # TransitLayout units are those of a 1200-wide drawing
 _RING_LABEL = 78.0                     # length of a ring label, from the house ring outward
 _THIN_RING = 10.0                      # a narrower ring cannot be read
 _SHORT = 10                            # days; up to this, a banded planet that moves less than
@@ -76,8 +76,8 @@ _LANES_DEEP = 100.0                    # the most that all the lanes together ma
 
 
 @dataclass(frozen=True)
-class TravelLayout:
-    """Sizes for :func:`render_travel_wheel_svg`, in units of a 1200-wide drawing. The two label
+class TransitLayout:
+    """Sizes for :func:`render_transit_wheel_svg`, in units of a 1200-wide drawing. The two label
     gaps are in degrees."""
 
     zodiac_outer: float = 520.0
@@ -106,12 +106,12 @@ def _default_tracks(days: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
     return OUTER[1:], ("Mars", "Venus", "Mercury")
 
 
-def _tracks(travel: dict, days: int, bands, rings) -> tuple[list[str], list[str]]:
-    have = travel["bodies"]
+def _tracks(transits: dict, days: int, bands, rings) -> tuple[list[str], list[str]]:
+    have = transits["bodies"]
     for asked in (bands, rings):
         missing = [n for n in asked or () if n not in have]
         if missing:
-            raise ValueError(f"not in the travel data: {', '.join(missing)}; "
+            raise ValueError(f"not in the transit data: {', '.join(missing)}; "
                              f"it has {', '.join(have)}")
     if bands is not None and rings is not None:
         both = [n for n in bands if n in rings]
@@ -126,7 +126,7 @@ def _tracks(travel: dict, days: int, bands, rings) -> tuple[list[str], list[str]
     return b, r
 
 
-def _ring_sizes(count: int, lay: TravelLayout, label: float, core: float) -> tuple[float, float]:
+def _ring_sizes(count: int, lay: TransitLayout, label: float, core: float) -> tuple[float, float]:
     """``(width, gap)`` so that ``count`` rings fit between ``ring_outer`` and their labels."""
     room = lay.ring_outer - (core + label + 8.0)
     width, gap = lay.ring_width, lay.ring_gap
@@ -403,14 +403,14 @@ def _clear_inside(glyphs: list[_Mark], rings: list[dict], ring_labels: list[floa
         clear = keep
 
 
-def render_travel_wheel_svg(
-        travel: dict, *, rising: str | None = None, chart: dict | None = None,
+def render_transit_wheel_svg(
+        transits: dict, *, rising: str | None = None, chart: dict | None = None,
         bands: Iterable[str] | None = None, rings: Iterable[str] | None = None,
-        layout: TravelLayout | None = None, show_eclipses: bool = True, show_stations: bool = True,
+        layout: TransitLayout | None = None, show_eclipses: bool = True, show_stations: bool = True,
         shade_retrograde: bool = True, show_natal_lines: bool = True, show_labels: str = "all",
         show_key: bool = True, show_warnings: bool = True, colors: dict | None = None, center_label: str | None = None,
         title: str | None = None, theme: str = "auto", size: int = 1200) -> str:
-    """Draw a ``travel()`` dict as a wheel and return the SVG.
+    """Draw a ``transit_arcs()`` dict as a wheel and return the SVG.
 
     Pass exactly one of ``rising``, a sign name that becomes house 1 (whole-sign), or ``chart``, an
     ``assemble()`` dict whose cusps and planets are drawn. ``bands`` lists the planets that share
@@ -424,15 +424,15 @@ def render_travel_wheel_svg(
         raise ValueError("pass exactly one of rising= or chart=")
     if show_labels not in ("all", "stations", "none"):
         raise ValueError(f"unknown show_labels {show_labels!r}; choose from: all, stations, none")
-    lay = layout or TravelLayout()
+    lay = layout or TransitLayout()
     pal = resolve_palette(theme)
     extra = _check_colors(colors)
-    start, end = date.fromisoformat(travel["start"]), date.fromisoformat(travel["end"])
+    start, end = date.fromisoformat(transits["start"]), date.fromisoformat(transits["end"])
     days = (end - start).days + 1
-    names, ringed = _tracks(travel, days, None if bands is None else list(bands),
+    names, ringed = _tracks(transits, days, None if bands is None else list(bands),
                             None if rings is None else list(rings))
 
-    arcs = {n: (travel["bodies"][n]["low"], travel["bodies"][n]["high"]) for n in names}
+    arcs = {n: (transits["bodies"][n]["low"], transits["bodies"][n]["high"]) for n in names}
     still = [n for n in names if days <= _SHORT and arcs[n][1] - arcs[n][0] < _STILL]
     for n in still:
         del arcs[n]
@@ -476,8 +476,8 @@ def render_travel_wheel_svg(
     else:
         assert chart is not None
         zodiac = chart.get("zodiac", "tropical")
-        if zodiac != travel.get("zodiac", "tropical"):
-            raise ValueError(f"the chart is {zodiac} and the travel data {travel.get('zodiac')}")
+        if zodiac != transits.get("zodiac", "tropical"):
+            raise ValueError(f"the chart is {zodiac} and the transit data {transits.get('zodiac')}")
         cusps, angles, label = chart.get("cusps"), chart.get("angles") or {}, "birth chart"
     whole = rising is not None or bool(cusps and _is_wholesign_cusps(cusps, angles.get("asc")))
     pen = _Pen(cusps[0] if cusps else 0.0)
@@ -542,12 +542,12 @@ def render_travel_wheel_svg(
     glyphs: list[_Mark] = []           # planets drawn as a glyph alone
     for n in drawn:
         if n in still:
-            body = travel["bodies"][n]
+            body = transits["bodies"][n]
             turns = [m for m in _marks(n, body, start, end, show_stations) if m.is_station]
             glyphs += turns or [_standing(n, body, start)]
             marks[n] = []
             continue
-        body, (r0, r1) = travel["bodies"][n], edges[n]
+        body, (r0, r1) = transits["bodies"][n], edges[n]
         cls = drawn.index(n)
         pen.arc(r0, r1, body["low"], body["high"], f"tw-p{cls}",
                 f"{n}: {_place(body['low'])} to {_place(body['high'])}")
@@ -562,7 +562,7 @@ def render_travel_wheel_svg(
     # An outer planet with no band of its own is marked on the day it turns.
     singles: list[_Mark] = []
     if show_stations:
-        found = [s for s in travel.get("station_marks") or () if s["body"] not in drawn]
+        found = [s for s in transits.get("station_marks") or () if s["body"] not in drawn]
         middle = lay.band_outer - lay.band_width / 2.0
         singles = [_Mark(s["body"], "R" if s["kind"] == "R" else "D", s["lon"],
                          date.fromisoformat(s["date"]), middle, middle - lay.dot_radius) for s in found]
@@ -628,12 +628,12 @@ def render_travel_wheel_svg(
         beside.append(((lay.band_outer + lay.zodiac_inner) / 2.0 + 2.0, lon))
         pen.symbol(pen.at(*beside[-1]), body, _SYMBOL,
                    f"tw-g{drawn.index(body)}" if body in drawn else "tw-text", body)
-    _ring_symbols(pen, lay, travel, stacked, edges, marks, drawn, beside)
+    _ring_symbols(pen, lay, transits, stacked, edges, marks, drawn, beside)
 
     # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label. One
     # with nothing between it and the center moves in among the rings, on a line from its tick.
     z = lay.zodiac_inner
-    inside = _clear_inside(glyphs, [travel["bodies"][n] for n in ringed], ring_spots) if airy and ringed else []
+    inside = _clear_inside(glyphs, [transits["bodies"][n] for n in ringed], ring_spots) if airy and ringed else []
     depth = (max(edges[n][1] for n in ringed) + min(edges[n][0] for n in ringed)) / 2.0 if inside else 0.0
     labeled = [m for m in glyphs if show_labels == "all" or (show_labels == "stations" and m.is_station)]
     places = [(i, m.lon % 360.0) for i, m in enumerate(glyphs)]
@@ -654,13 +654,13 @@ def render_travel_wheel_svg(
             pen.radial(r - 25.0, lon, m.label.replace(" to ", " to|").split("|") if m.label
                        else [f"{m.prefix}{day_label(m.day)}", _deg(m.lon)], lay.label_size)
             taken += [(r - 25.0 - k, lon, 17.0) for k in (15.0, 35.0, 55.0)]
-    outer = _outside_symbols(pen, travel, ringed, edges, marks, drawn, taken,
+    outer = _outside_symbols(pen, transits, ringed, edges, marks, drawn, taken,
                              _SYMBOL_ALONE if airy else _SYMBOL)
-    _ring_symbols(pen, lay, travel, [n for n in ringed if n not in outer], edges, marks, drawn,
+    _ring_symbols(pen, lay, transits, [n for n in ringed if n not in outer], edges, marks, drawn,
                   [*outer.values(), *((m.r, m.lon) for n in outer for m in marks[n])])
 
     if show_eclipses:
-        _draw_eclipses(pen, travel.get("eclipses") or [], rim, lay.zodiac_inner, day_label, house, show_labels == "all")
+        _draw_eclipses(pen, transits.get("eclipses") or [], rim, lay.zodiac_inner, day_label, house, show_labels == "all")
 
     # -- words
     center = [center_label] if center_label is not None else _range_label(start, end)
@@ -670,7 +670,7 @@ def render_travel_wheel_svg(
         pen.out.append(f'<text x="{-half + 26:.0f}" y="{-half + 40:.0f}" font-size="24" '
                        f'font-family="{TXT_FAMILY}" class="tw-ink"{font_attr(title)}>{_esc(title)}</text>')
     if show_warnings:
-        warnings = [*(travel.get("warnings") or []), *((chart or {}).get("warnings") or [])]
+        warnings = [*(transits.get("warnings") or []), *((chart or {}).get("warnings") or [])]
         if days > 400:
             warnings.append(f"This wheel covers {days} days, so the faster planets lap themselves "
                             "and their bands overlap.")
@@ -683,13 +683,13 @@ def render_travel_wheel_svg(
         shown = [m.what for ms in marks.values() for m in ms] + [m.what for m in singles]
         shown += ["still"] if any(m.label.endswith("℞") for m in labeled) else []
         shown += [f"glyph {m.what}" for m in labeled if m.is_station]
-        backward = [i for i, n in enumerate(drawn) if n not in still and travel["bodies"][n]["retrograde"]]
+        backward = [i for i, n in enumerate(drawn) if n not in still and transits["bodies"][n]["retrograde"]]
         _draw_key(pen, half, coded, shown, backward if shade_retrograde else [],
-                  [e["body"] for e in travel.get("eclipses") or []] if show_eclipses else [],
+                  [e["body"] for e in transits.get("eclipses") or []] if show_eclipses else [],
                   chart is not None and show_natal_lines, bool(angles), day_label(start), day_label(end))
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {wide:.0f} {full:.0f}" '
             f'width="{size * wide / full:.0f}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
-            f'aria-label="{_esc(title or "planet travel, " + " ".join(_range_label(start, end)) + ", " + label)}">')
+            f'aria-label="{_esc(title or "transit arcs, " + " ".join(_range_label(start, end)) + ", " + label)}">')
     ground = (f'<rect x="{-half:.0f}" y="{-half:.0f}" width="{wide:.0f}" height="{full:.0f}" '
               f'fill="url(#bggrad-{SCOPE})"/>')
     return scope_svg(head + _theme_markup(theme, 760) + _styles(theme, coded, extra) + ground
@@ -750,7 +750,7 @@ def _glyph(name: str) -> str:
     return _esc(glyph + _VS if glyph else str(name)[:2])
 
 
-def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: float, house, lines: bool,
+def _draw_natal(pen: _Pen, lay: TransitLayout, chart: dict, angles: dict, core: float, house, lines: bool,
                 coded: list[str]) -> None:
     """The birth planets and angles, between the house ring and a thin circle at ``core``. Their
     lines run outward from there, across the bands."""
@@ -786,7 +786,7 @@ def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: f
         pen.radial(core - 41.0, spots[i], text, min(14.0, 14.0 * room / text_width(text, 14.0)), cls="tw-birth")
 
 
-def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str], edges: dict,
+def _ring_symbols(pen: _Pen, lay: TransitLayout, transits: dict, ringed: list[str], edges: dict,
                   marks: dict, drawn: list[str], avoid=()) -> None:
     """Each ring planet's symbol, in a disc on its own band: clear of the dots, of the symbols on
     other rings and of the leaders. An arc too short to hold it has it alongside."""
@@ -799,7 +799,7 @@ def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str],
         return min([math.hypot(x - u, y - v) for u, v in (pen.at(*o) for o in others)] or [999.0])
 
     for n in ringed:
-        (r0, r1), body = edges[n], travel["bodies"][n]
+        (r0, r1), body = edges[n], transits["bodies"][n]
         r, disc = (r0 + r1) / 2.0, min(16.0, (r1 - r0) / 2.0 + 5.5)
         low, span = body["low"], min(body["high"] - body["low"], 360.0)
         clear = disc + lay.dot_radius + 3.0
@@ -819,7 +819,7 @@ def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str],
         pen.symbol(p, n, disc * 1.1, f"tw-g{drawn.index(n)}", n, edge=False)
 
 
-def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, marks: dict,
+def _outside_symbols(pen: _Pen, transits: dict, ringed: list[str], edges: dict, marks: dict,
                      drawn: list[str], taken: list[tuple[float, float, float]],
                      size: float) -> dict[str, tuple[float, float]]:
     """Each ring planet's symbol just outside its band, near the middle of the arc, where it is
@@ -829,12 +829,12 @@ def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, ma
     solid = [(*pen.at(r, lon), rad) for r, lon, rad in taken]      # (x, y, radius) of what is in the way
     solid += [(*pen.at(m.r, m.lon), 6.0) for n in ringed for m in marks[n]]
     for n in ringed:
-        (r0, r1), body = edges[n], travel["bodies"][n]
+        (r0, r1), body = edges[n], transits["bodies"][n]
         k = max(1, int((body["high"] - body["low"]) / 1.5))
         solid += [(*pen.at((r0 + r1) / 2.0, body["low"] + (body["high"] - body["low"]) * i / k), (r1 - r0) / 2.0)
                   for i in range(k + 1)]
     for n in ringed:
-        (_, r1), body = edges[n], travel["bodies"][n]
+        (_, r1), body = edges[n], transits["bodies"][n]
         low, high = body["low"], min(body["high"], body["low"] + 360.0)
 
         def clear(spot):

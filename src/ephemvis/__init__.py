@@ -25,7 +25,7 @@ from . import (  # noqa: F401
     decennials,
     firdaria,
     profection_wheel,
-    travel_wheel,
+    transit_wheel,
     vedic_chart,
     vimshottari,
     wheel,
@@ -36,7 +36,7 @@ from .biwheel import render_biwheel_svg  # noqa: F401
 from .decennials import render_decennials_svg  # noqa: F401
 from .firdaria import render_firdaria_svg  # noqa: F401
 from .profection_wheel import render_profection_wheel_svg  # noqa: F401
-from .travel_wheel import TravelLayout, render_travel_wheel_svg  # noqa: F401
+from .transit_wheel import TransitLayout, render_transit_wheel_svg  # noqa: F401
 from .vedic_chart import render_vedic_square_svg  # noqa: F401
 from .vimshottari import render_vimshottari_svg  # noqa: F401
 from .wheel import PALETTES, render_svg  # noqa: F401

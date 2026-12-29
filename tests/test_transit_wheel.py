@@ -1,8 +1,8 @@
-"""The travel wheel, drawn from saved openephem.travel results (no ephemeris needed).
+"""The transit wheel, drawn from saved openephem.transits results (no ephemeris needed).
 
-``data/travel.json`` holds four ranges in Pacific time (the years 2020 and 2027, March 2027, and the
+``data/transits.json`` holds four ranges in Pacific time (the years 2020 and 2027, March 2027, and the
 week of 8 February 2027) and one made-up birth chart in three forms: Placidus, Whole Sign and
-unknown birth time. tools/make_travel_fixture.py writes it.
+unknown birth time. tools/make_transit_fixture.py writes it.
 """
 import copy
 import json
@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 from test_snapshots import SNAP_THEMES, _check
 
-from ephemvis import PALETTES, TravelLayout, render_travel_wheel_svg
+from ephemvis import PALETTES, TransitLayout, render_transit_wheel_svg
 from ephemvis._fontdata import GLYPH_METRICS
-from ephemvis.travel_wheel import (
+from ephemvis.transit_wheel import (
     COLORS,
     COLORS_DARK,
     OUTER,
@@ -28,7 +28,7 @@ from ephemvis.travel_wheel import (
     _range_label,
 )
 
-DATA = json.loads((Path(__file__).parent / "data" / "travel.json").read_text(encoding="utf-8"))
+DATA = json.loads((Path(__file__).parent / "data" / "transits.json").read_text(encoding="utf-8"))
 YEAR, YEAR_2020, MONTH, WEEK = (DATA[k] for k in ("year_2027", "year_2020", "month", "week"))
 PLACIDUS, WHOLE, UNKNOWN = (DATA[k] for k in ("placidus", "whole_sign", "unknown_time"))
 NS = "{http://www.w3.org/2000/svg}"
@@ -37,7 +37,7 @@ NS = "{http://www.w3.org/2000/svg}"
 def _draw(t=YEAR, **kw):
     if "chart" not in kw:
         kw.setdefault("rising", "Leo")
-    return render_travel_wheel_svg(t, **{"theme": "light", **kw})
+    return render_transit_wheel_svg(t, **{"theme": "light", **kw})
 
 
 def _tips(svg):
@@ -57,15 +57,15 @@ def _banded(svg):
 
 @pytest.mark.parametrize("theme", SNAP_THEMES)
 def test_year_snapshot(theme):
-    _check(f"travel_year_{theme}.svg", _draw(theme=theme, title="Sample"))
+    _check(f"transit_year_{theme}.svg", _draw(theme=theme, title="Sample"))
 
 
-@pytest.mark.parametrize("name,travel,chart", [
+@pytest.mark.parametrize("name,transits,chart", [
     ("month", MONTH, None), ("week", WEEK, None), ("overlap", YEAR_2020, None),
     ("placidus", YEAR, PLACIDUS), ("whole_sign", YEAR, WHOLE), ("unknown_time", MONTH, UNKNOWN),
 ])
-def test_other_snapshots(name, travel, chart):
-    _check(f"travel_{name}.svg", _draw(travel, **({"chart": chart} if chart else {})))
+def test_other_snapshots(name, transits, chart):
+    _check(f"transit_{name}.svg", _draw(transits, **({"chart": chart} if chart else {})))
 
 
 def test_rainbow_keeps_each_sign_its_color():
@@ -188,10 +188,10 @@ def test_ring_symbols_go_outside_where_there_is_room():
     assert outside(_draw(MONTH), "Moon")
 
 
-@pytest.mark.parametrize("travel,names", [(YEAR, ["Mars", "Venus", *OUTER[1:]]), (WEEK, list(COLORS))])
+@pytest.mark.parametrize("transits,names", [(YEAR, ["Mars", "Venus", *OUTER[1:]]), (WEEK, list(COLORS))])
 @pytest.mark.parametrize("who", [{"rising": "Leo"}, {"chart": PLACIDUS}])
-def test_symbols_beside_the_bands_are_drawn_the_same_height(travel, names, who):
-    svg = _draw(travel, **who)
+def test_symbols_beside_the_bands_are_drawn_the_same_height(transits, names, who):
+    svg = _draw(transits, **who)
     heights = []
     for name in names:
         t = _symbol(svg, name)
@@ -275,10 +275,10 @@ def test_house_numbers_come_from_the_cusps():
     assert (placidus["Birth Asc"], whole["Birth Asc"]) == ("1", "1")
 
 
-@pytest.mark.parametrize("travel", [YEAR, YEAR_2020, MONTH, WEEK])
+@pytest.mark.parametrize("transits", [YEAR, YEAR_2020, MONTH, WEEK])
 @pytest.mark.parametrize("chart", [PLACIDUS, WHOLE, UNKNOWN])
-def test_birth_planets_sit_inside_the_current_ones(travel, chart):
-    svg = _draw(travel, chart=chart)
+def test_birth_planets_sit_inside_the_current_ones(transits, chart):
+    svg = _draw(transits, chart=chart)
     root = ET.fromstring(svg)
 
     def radius(t):
@@ -290,17 +290,17 @@ def test_birth_planets_sit_inside_the_current_ones(travel, chart):
     assert any(max(birth) < r < now for r in separators)
 
 
-@pytest.mark.parametrize("travel,width", [(YEAR, 24), (YEAR_2020, 24), (MONTH, 19), (WEEK, 24)])
+@pytest.mark.parametrize("transits,width", [(YEAR, 24), (YEAR_2020, 24), (MONTH, 19), (WEEK, 24)])
 @pytest.mark.parametrize("who", [{"rising": "Leo"}, {"chart": PLACIDUS}])
-def test_ring_widths(travel, width, who):
-    svg = _draw(travel, **who)
+def test_ring_widths(transits, width, who):
+    svg = _draw(transits, **who)
     for name in ("Venus", "Mercury"):
         low, high = _radii(svg, name)
         assert high - low == pytest.approx(width, abs=0.5)
 
 
 def test_a_custom_layout_still_fits_a_birth_chart():
-    ET.fromstring(_draw(chart=PLACIDUS, layout=TravelLayout(hub_radius=140, label_size=16)))
+    ET.fromstring(_draw(chart=PLACIDUS, layout=TransitLayout(hub_radius=140, label_size=16)))
 
 
 def test_unknown_birth_time_keeps_the_planets_only():
@@ -326,7 +326,7 @@ def test_switches():
     assert 'stroke-dasharray="2 4"' not in _draw(chart=WHOLE, show_natal_lines=False)
     assert "#123456" in _draw(colors={"Mars": "#123456"})
     assert "My year" in _texts(_draw(center_label="My year"))
-    assert _draw(layout=TravelLayout(hub_radius=140)) != _draw()
+    assert _draw(layout=TransitLayout(hub_radius=140)) != _draw()
     assert ET.fromstring(_draw(size=500)).get("height") == "500"
 
 

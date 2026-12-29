@@ -8,7 +8,7 @@
 Themeable **SVG rendering** for astrological chart data — the display layer that
 pairs with [openephem](https://github.com/NoahChristian/openephem) (the calculation
 core). ephemvis turns a chart dict into self-contained Scalable Vector Graphics (SVG):
-chart wheels and bi-wheels, planet travel wheels, aspect and synastry grids, profection
+chart wheels and bi-wheels, transit wheels, aspect and synastry grids, profection
 wheels, time-lord timelines, and Vedic squares.
 
 The split is deliberate: **openephem computes, ephemvis draws.** The math core
@@ -232,24 +232,24 @@ a rectangular matrix with the inner chart's bodies down the left and the outer c
 across the top, each cell showing the cross-aspect between its row and column, colored
 by nature — two folded aspectarians, its gradient falling inward from both corners.
 
-## Planet travel wheel
+## Transit wheel
 
-`render_travel_wheel_svg(travel, …)` shows how far each planet moves over a year, a month, a week
+`render_transit_wheel_svg(transits, …)` shows how far each planet moves over a year, a month, a week
 or any other range of dates. Each planet is a colored band with dots where it starts, ends and
 turns retrograde (℞) or direct (D); the darker stretches are retrograde. Eclipses sit outside the
-zodiac ring. openephem's `travel()` does the calculating:
+zodiac ring. openephem's `transit_arcs()` does the calculating:
 
 ```python
 from datetime import date
 from openephem import resolve, assemble
-from openephem.travel import travel, year, month, week
-from ephemvis import render_travel_wheel_svg
+from openephem.transits import transit_arcs, year, month, week
+from ephemvis import render_transit_wheel_svg
 
-t = travel(*year(2027), tz="America/New_York")      # or month(2027, 3), week(date(2027, 2, 8))
-generic = render_travel_wheel_svg(t, rising="Leo")  # house 1 is Leo, whole-sign
+t = transit_arcs(*year(2027), tz="America/New_York")  # or month(2027, 3), week(date(2027, 2, 8))
+generic = render_transit_wheel_svg(t, rising="Leo")  # house 1 is Leo, whole-sign
 
 natal = assemble(resolve(date=(1990, 5, 15), time=(14, 30), place="New York, NY"))
-personal = render_travel_wheel_svg(t, chart=natal)  # over a birth chart, in its own house system
+personal = render_transit_wheel_svg(t, chart=natal)  # over a birth chart, in its own house system
 ```
 
 Pass either `rising` or `chart`. With a birth chart, the person's planets and angles sit around
@@ -277,17 +277,17 @@ symbol sits just outside it where there is room, and on it where another ring is
 `show_key=False` leaves the key out. `show_eclipses`, `show_stations`, `shade_retrograde`, `show_natal_lines` and
 `show_labels` ("all", "stations" or "none") turn parts off. `colors={"Mars": "#e34948"}` changes a
 planet's color and `center_label=` the words in the middle. Sizes and spacing are in
-`TravelLayout`, in units of a 1200-wide drawing. Without a `layout`, the rings move to suit a
+`TransitLayout`, in units of a 1200-wide drawing. Without a `layout`, the rings move to suit a
 short range or overlapping planets; with one, your sizes are used as given:
 
 ```python
-from ephemvis import TravelLayout
+from ephemvis import TransitLayout
 
-svg = render_travel_wheel_svg(t, rising="Leo", theme="rainbow", bands=["Jupiter", "Saturn"],
-                              rings=["Mars", "Venus"], layout=TravelLayout(hub_radius=140, label_size=16))
+svg = render_transit_wheel_svg(t, rising="Leo", theme="rainbow", bands=["Jupiter", "Saturn"],
+                               rings=["Mars", "Venus"], layout=TransitLayout(hub_radius=140, label_size=16))
 ```
 
-[`examples/travel_wheels.py`](https://github.com/NoahChristian/ephemvis/blob/main/examples/travel_wheels.py)
+[`examples/transit_wheels.py`](https://github.com/NoahChristian/ephemvis/blob/main/examples/transit_wheels.py)
 draws all twelve rising signs for a year.
 
 ## Themes

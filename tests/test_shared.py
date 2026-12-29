@@ -7,7 +7,7 @@ from test_decennials import _chart as _dec
 from test_firdaria import _chart as _fird
 from test_profection_wheel import _chart as _prof
 from test_snapshots import SAMPLE_CHART, SAMPLE_CROSS, SAMPLE_OUTER
-from test_travel_wheel import MONTH, WHOLE
+from test_transit_wheel import MONTH, WHOLE
 from test_vedic_chart import _chart as _vedic
 from test_wheel import _quad_chart
 from test_zodiacal_releasing import _chart as _zr
@@ -34,7 +34,7 @@ TITLED = {
     "decennials": lambda **k: ev.render_decennials_svg(_dec(), **k),
     "releasing": lambda **k: ev.render_zodiacal_releasing_svg(_zr(), **k),
     "vimshottari": lambda **k: ev.render_vimshottari_svg(_vim(), **k),
-    "travel": lambda **k: ev.render_travel_wheel_svg(MONTH, chart=WHOLE, **k),
+    "transit": lambda **k: ev.render_transit_wheel_svg(MONTH, chart=WHOLE, **k),
     "south": lambda **k: ev.render_vedic_square_svg(_vedic(), style="south", **k),
     "north": lambda **k: ev.render_vedic_square_svg(_vedic(), style="north", **k),
     "east": lambda **k: ev.render_vedic_square_svg(_vedic(), style="east", **k),
@@ -66,7 +66,7 @@ def test_body_names_and_warnings_cannot_break_the_svg(text):
     c = dict(SAMPLE_CHART, warnings=[text], bodies={**SAMPLE_CHART["bodies"], text: {"lon": 200.0}})
     for draw in (ev.render_svg, ev.render_aspect_grid_svg, lambda c: ev.render_biwheel_svg(c, c),
                  lambda c: ev.render_synastry_grid_svg(c, c, []),
-                 lambda c: ev.render_travel_wheel_svg(MONTH, chart=c, center_label=text),
+                 lambda c: ev.render_transit_wheel_svg(MONTH, chart=c, center_label=text),
                  *(lambda c, s=s: ev.render_vedic_square_svg(dict(c, zodiac="sidereal"), style=s)
                    for s in ("south", "north", "east"))):
         for el in ET.fromstring(draw(c)).iter():
@@ -79,7 +79,7 @@ def test_unknown_theme_raises(name):
         ALL[name](theme="lihgt")
 
 
-@pytest.mark.parametrize("name", ["wheel", "biwheel", "travel"])
+@pytest.mark.parametrize("name", ["wheel", "biwheel", "transit"])
 @pytest.mark.parametrize("theme", ["light", "auto", "infrared"])
 def test_styles_and_ids_are_scoped(name, theme):
     s = ALL[name](theme=theme)
@@ -95,7 +95,7 @@ def test_styles_and_ids_are_scoped(name, theme):
     assert "\x00" not in s
 
 
-@pytest.mark.parametrize("name", ["wheel", "biwheel", "travel"])
+@pytest.mark.parametrize("name", ["wheel", "biwheel", "transit"])
 @pytest.mark.parametrize("theme", ["prism", "infrared", "rainbow"])
 def test_ring_colors_run_on_from_arc_to_arc(name, theme):
     """Each arc of a ring starts in the color the one before it ends in, all the way around."""
