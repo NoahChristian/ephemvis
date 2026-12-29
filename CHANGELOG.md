@@ -6,6 +6,8 @@ All notable changes to **ephemvis** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-29
+
 ### Added
 - **Transit wheel.** `render_transit_wheel_svg()` draws how far each planet moves over a year,
   a month, a week or any range, with retrograde stations and eclipses, for a rising sign or over a
@@ -15,6 +17,7 @@ All notable changes to **ephemvis** are documented here. The format follows
   zodiac, so each sign keeps its color whatever is rising.
 
 ### Changed
+- The `[compute]` extra requires **`openephem>=0.8.0`** (was `>=0.6.0`), the first with `transit_arcs()`.
 - **Smooth ring colors** on the wheel and bi-wheel, in the themes with a colored ring. The ring was
   120 flat slices, with visible steps and hairlines between them; it is now drawn with gradients.
 
