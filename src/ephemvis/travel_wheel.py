@@ -241,6 +241,8 @@ def _rules(pal: dict, names: list[str], colors: dict) -> str:
         out.append(".%s .tw-s%d{fill:%s;stroke:%s}" % (SCOPE, i, bg, c))
         out.append(".%s .tw-g%d{fill:%s;stroke:%s}" % (SCOPE, i, _legible(c, bg), bg))
         out.append(".%s .tw-t%d{stroke:%s}" % (SCOPE, i, _legible(c, bg)))
+        ground = fill["tw-ground"]     # under the birth chart
+        out.append(".%s .tw-b%d{fill:%s;stroke:%s}" % (SCOPE, i, _legible(c, ground), ground))
     return "".join(out)
 
 
@@ -480,8 +482,11 @@ def render_travel_wheel_svg(
                  SIGN_GLYPHS[i] + _VS, 32, symbol=True, edge=False,
                  tip=SIGN_NAMES[i] + (house(lon) if whole else ""))
 
+    # Every planet with a color, current ones first: a birth planet has the color it has today.
+    coded = names + ringed
     if chart is not None:
-        _draw_natal(pen, lay, chart, angles, core, house, show_natal_lines)
+        coded += [n for n in chart.get("bodies") or {} if n not in coded and (n in COLORS or n in extra)]
+        _draw_natal(pen, lay, chart, angles, core, house, show_natal_lines, coded)
 
     # -- bands and rings
     edges: dict[str, tuple[float, float]] = {}
@@ -633,7 +638,7 @@ def render_travel_wheel_svg(
         shown += ["still"] if any(m.label.endswith("℞") for m in labeled) else []
         shown += [f"glyph {m.what}" for m in labeled if m.is_station]
         backward = [i for i, n in enumerate(drawn) if n not in still and travel["bodies"][n]["retrograde"]]
-        _draw_key(pen, half, drawn, shown, backward if shade_retrograde else [],
+        _draw_key(pen, half, coded, shown, backward if shade_retrograde else [],
                   [e["body"] for e in travel.get("eclipses") or []] if show_eclipses else [],
                   chart is not None and show_natal_lines, bool(angles), day_label(start), day_label(end))
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {wide:.0f} {full:.0f}" '
@@ -641,7 +646,7 @@ def render_travel_wheel_svg(
             f'aria-label="{_esc(title or "planet travel, " + " ".join(_range_label(start, end)) + ", " + label)}">')
     ground = (f'<rect x="{-half:.0f}" y="{-half:.0f}" width="{wide:.0f}" height="{full:.0f}" '
               f'fill="url(#bggrad-{SCOPE})"/>')
-    return scope_svg(head + _theme_markup(theme, 760) + _styles(theme, drawn, extra) + ground
+    return scope_svg(head + _theme_markup(theme, 760) + _styles(theme, coded, extra) + ground
                      + "".join(pen.out) + "</svg>")
 
 
@@ -700,7 +705,8 @@ def _glyph(name: str) -> str:
     return _esc(glyph + _VS if glyph else str(name)[:2])
 
 
-def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: float, house, lines: bool) -> None:
+def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: float, house, lines: bool,
+                coded: list[str]) -> None:
     """The birth planets and angles, between the house ring and a thin circle at ``core``. Their
     lines run outward from there, across the bands."""
     hub = lay.hub_radius
@@ -717,14 +723,16 @@ def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: f
     gap = math.degrees(max(27.0 / (core - 24.0), 15.0 / (hub + 6.0)))      # glyphs, then degrees, clear
     spots = {i: d for i, _, d in _spread([(i, p[1] % 360.0) for i, p in enumerate(points)], min_gap=gap)}
     for i, (name, lon, retro, angle) in enumerate(points):
+        own = coded.index(name) if name in coded else None
         if lines or angle:
-            pen.line(pen.at(core, lon), pen.at(lay.zodiac_inner, lon), "tw-angle" if angle else "tw-natal", 1.3,
-                     "7 4" if angle else "2 4")
-        pen.line(pen.at(core, lon), pen.at(core - 9.0, spots[i]), width=1.6)
+            plain = "tw-angle" if angle else "tw-natal"
+            pen.line(pen.at(core, lon), pen.at(lay.zodiac_inner, lon), plain if own is None else f"tw-t{own}",
+                     1.3 if own is None else 1.6, "7 4" if angle else "2 4")
+        pen.line(pen.at(core, lon), pen.at(core - 9.0, spots[i]), "tw-line" if own is None else f"tw-t{own}", 2.0)
         nice = _NICE_NAMES.get(name, name)
         star = (chart.get("bodies") or {}).get(name, {}).get("kind") == "star"
         pen.text(pen.at(core - 24.0, spots[i]), _esc(name) if angle else "✦" if star else _glyph(name),
-                 15 if angle else 27, symbol=not angle, cls="tw-birth",
+                 15 if angle else 27, symbol=not angle, cls="tw-birth" if own is None else f"tw-b{own}",
                  tip=f"Birth {nice}, {_place(lon)}{house(lon)}")
         text = _deg(lon) + (" ℞" if retro else "")
         room = core - 41.0 - hub - 4.0

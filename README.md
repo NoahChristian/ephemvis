@@ -254,7 +254,7 @@ personal = render_travel_wheel_svg(t, chart=natal)  # over a birth chart, in its
 
 Pass either `rising` or `chart`. With a birth chart, the person's planets and angles sit around
 the house ring, inside a thin circle. The current planets are outside it, and dotted lines carry
-the birth planets outward to show which bands cross them. If the birth time is
+the birth planets outward to show which bands cross them. A planet has the same color in both. If the birth time is
 unknown, the wheel leaves out the houses and angles.
 
 **Which planets.** `bands` lists the planets that share the outer band, and `rings` those with a

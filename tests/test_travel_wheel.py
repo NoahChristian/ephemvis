@@ -194,6 +194,22 @@ def test_planet_symbols_carry_the_planet_color():
     assert re.search(r"\.tw-g\d+\{fill:#123456", _draw(WEEK, colors={"Saturn": "#123456"}))
 
 
+def test_birth_and_current_planets_share_a_color():
+    svg = _draw(chart=PLACIDUS, colors={"Venus": "#123456"})
+    root = ET.fromstring(svg)
+
+    def color(cls):
+        return re.search(rf"\.{cls}\{{fill:(#\w{{6}})", svg)[1]
+    birth = {t.findtext(f"{NS}title").split(",")[0][6:]: t.get("class") for t in root.iter(f"{NS}text")
+             if (t.findtext(f"{NS}title") or "").startswith("Birth ")}
+    assert color(birth["Venus"]) == color(_symbol(svg, "Venus").get("class")) == "#123456"
+    assert birth["Mars"][4:] == _symbol(svg, "Mars").get("class")[4:]       # the same number, so one color
+    assert len({birth[n] for n in COLORS}) == len(COLORS)
+    assert birth["Asc"] == "tw-birth"
+    # The Sun and Moon are only in the birth chart here, and the key still names them.
+    assert "Sun" not in _banded(svg) and {"Sun", "Moon"} <= set(_texts(svg))
+
+
 @pytest.mark.parametrize("theme", [t for t in PALETTES if t != "auto"])
 def test_symbol_colors_stand_out_from_the_ground(theme):
     bg = PALETTES[theme]["bg"][0]
