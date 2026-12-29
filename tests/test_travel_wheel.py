@@ -124,7 +124,7 @@ def test_caller_chooses_bands_and_rings():
 @pytest.mark.parametrize("kw,words", [
     ({"bands": ["Mars"], "rings": ["Mars"]}, "both"),
     ({"bands": ["Chiron"]}, "Chiron"),
-    ({"rings": ["Sun", "Moon", "Mars", "Venus", "Mercury"], "bands": []}, "room for 4"),
+    ({"rings": ["Sun", "Moon", "Mars", "Venus", "Mercury", "Jupiter", "Saturn"], "bands": []}, "room for 6"),
     ({"rising": "Leo", "chart": WHOLE}, "exactly one"),
     ({"rising": None}, "exactly one"),
     ({"rising": "Ophiuchus"}, "Ophiuchus"),
@@ -244,8 +244,9 @@ def test_birth_planets_sit_inside_the_current_ones(travel, chart):
 
 
 @pytest.mark.parametrize("travel,width", [(YEAR, 24), (YEAR_2020, 24), (MONTH, 19), (WEEK, 24)])
-def test_current_bands_are_wide_over_a_birth_chart(travel, width):
-    svg = _draw(travel, chart=PLACIDUS)
+@pytest.mark.parametrize("who", [{"rising": "Leo"}, {"chart": PLACIDUS}])
+def test_ring_widths(travel, width, who):
+    svg = _draw(travel, **who)
     for name in ("Venus", "Mercury"):
         low, high = _radii(svg, name)
         assert high - low == pytest.approx(width, abs=0.5)

@@ -68,7 +68,7 @@ _KEY_WIDTH = 236.0
 _FAR_TO_NEAR = ("Pluto", "Neptune", "Uranus", "Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon")
 _LANE = 20.0                           # width of a lane, where planets on the band overlap
 _LANE_GAP = 4.0
-_CHART_ROOM = 34.0                     # added over a birth chart, for wider current bands
+_WIDE_ROOM = 34.0                      # added to the default layout, for wide bands
 _LANES_DEEP = 100.0                    # the most that all the lanes together may take
 
 
@@ -420,17 +420,18 @@ def render_travel_wheel_svg(
         lay = replace(lay, hub_radius=lay.hub_radius - inward, ring_outer=lay.ring_outer - inward,
                       ring_label_gap=lay.ring_label_gap + inward / 18.0)
     core = lay.hub_radius                                      # the current planets start outside this
+    push = 0.0                                                 # how far everything outside core moves out
+    if layout is None:
+        push += _WIDE_ROOM
+        lay = replace(lay, ring_width=24.0, band_width=30.0)
     if chart is not None:
-        push = lay.natal_width
-        core += push
-        if layout is None:
-            push += _CHART_ROOM
-            lay = replace(lay, ring_width=24.0, band_width=30.0)
-        # Farther out, the same label takes fewer degrees.
-        lay = replace(lay, zodiac_outer=lay.zodiac_outer + push, zodiac_inner=lay.zodiac_inner + push,
-                      band_outer=lay.band_outer + push, ring_outer=lay.ring_outer + push,
-                      ring_label_gap=lay.ring_label_gap * (lay.hub_radius + 8.0) / (core + 8.0),
-                      label_gap=lay.label_gap * lay.ring_outer / (lay.ring_outer + push))
+        push += lay.natal_width
+        core += lay.natal_width
+    # Farther out, the same label takes fewer degrees.
+    lay = replace(lay, zodiac_outer=lay.zodiac_outer + push, zodiac_inner=lay.zodiac_inner + push,
+                  band_outer=lay.band_outer + push, ring_outer=lay.ring_outer + push,
+                  ring_label_gap=lay.ring_label_gap * (lay.hub_radius + 8.0) / (core + 8.0),
+                  label_gap=lay.label_gap * lay.ring_outer / (lay.ring_outer + push))
 
     # -- orientation and houses
     cusps: list[float] | None
@@ -459,7 +460,9 @@ def render_travel_wheel_svg(
         return "%s %d%s" % (_MONTHS[d.month - 1], d.day, year)
 
     rim = lay.zodiac_outer
-    half = rim + 85.0 if chart is not None else max(rim + 85.0, _HALF * lay.zodiac_outer / 520.0)
+    half = rim + 85.0
+    if layout is not None and chart is None:
+        half = max(half, _HALF * lay.zodiac_outer / 520.0)
     hub_in = lay.hub_radius - lay.hub_width
 
     # -- the zodiac and house rings
