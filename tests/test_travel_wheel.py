@@ -20,9 +20,11 @@ from ephemvis.travel_wheel import (
     COLORS,
     COLORS_DARK,
     OUTER,
+    _clear_inside,
     _lanes,
     _legible,
     _luminance,
+    _Mark,
     _range_label,
 )
 
@@ -196,6 +198,38 @@ def test_symbols_beside_the_bands_are_drawn_the_same_height(travel, names, who):
         _, low, high, _, _ = GLYPH_METRICS[ord("".join(s for s in t.itertext() if s != t[0].text)[0])]
         heights.append(float(t.get("font-size")) * (high - low))
     assert max(heights) - min(heights) < 0.2
+
+
+@pytest.mark.parametrize("who", [{"rising": "Leo"}, {"chart": PLACIDUS}])
+def test_week_moves_in_the_planets_with_clear_space(who):
+    svg = _draw(WEEK, **who)
+
+    def radius(name):
+        t = _symbol(svg, name)
+        return math.hypot(float(t.get("x")), float(t.get("y")))
+    moon = _radii(svg, "Moon")[1]
+    assert all(radius(n) < moon for n in ("Mars", "Jupiter", "Pluto"))
+    assert all(radius(n) > moon for n in ("Saturn", "Uranus", "Neptune"))       # the Moon's arc is in the way
+
+
+def test_week_symbol_stays_on_its_band_under_the_moon():
+    """With the Moon's arc just outside it all the way, Venus has no room outside its band."""
+    moon = WEEK["bodies"]["Moon"]
+    middle = (moon["low"] + moon["high"]) / 2.0
+    venus = {**WEEK["bodies"]["Venus"], "start_lon": middle - 4, "end_lon": middle + 4, "low": middle - 4,
+             "high": middle + 4}
+    svg = _draw({**WEEK, "bodies": {**WEEK["bodies"], "Venus": venus}})
+    t = _symbol(svg, "Venus")
+    assert math.hypot(float(t.get("x")), float(t.get("y"))) < _radii(svg, "Moon")[0] - 10
+
+
+def test_clear_inside_looks_at_arcs_labels_and_neighbors():
+    def at(*lons):
+        return [_Mark("Mars", "at", lon, None) for lon in lons]
+    moon = {"low": 350.0, "high": 440.0}                                        # over 0 Aries, to 80
+    assert _clear_inside(at(20, 84, 100, 345, 200), [moon], []) == [2, 4]
+    assert _clear_inside(at(100, 200), [moon], [204.0]) == [0]
+    assert _clear_inside(at(86, 90, 94, 120), [moon], []) == [3]                # each held back by the one before
 
 
 # -- color

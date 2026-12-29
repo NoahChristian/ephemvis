@@ -385,6 +385,24 @@ def _standing(name: str, body: dict, day: date) -> _Mark:
     return _Mark(name, "at", (body["low"] + body["high"]) / 2.0, day, label=label)
 
 
+def _clear_inside(glyphs: list[_Mark], rings: list[dict], ring_labels: list[float]) -> list[int]:
+    """Which of ``glyphs``, by index, have open space from the zodiac ring to the house ring: no arc,
+    no ring label and no neighbor that stays at the rim."""
+    def from_arc(lon, body):
+        if (lon - body["low"]) % 360.0 <= body["high"] - body["low"]:
+            return 0.0
+        return min(_gap(lon, body["low"]), _gap(lon, body["high"]))
+
+    clear = [i for i, m in enumerate(glyphs)
+             if all(from_arc(m.lon, b) >= 7.0 for b in rings) and all(_gap(m.lon, s) >= 7.0 for s in ring_labels)]
+    while True:
+        stay = [m.lon for i, m in enumerate(glyphs) if i not in clear]
+        keep = [i for i in clear if all(_gap(glyphs[i].lon, lon) >= 5.5 for lon in stay)]
+        if keep == clear:
+            return clear
+        clear = keep
+
+
 def render_travel_wheel_svg(
         travel: dict, *, rising: str | None = None, chart: dict | None = None,
         bands: Iterable[str] | None = None, rings: Iterable[str] | None = None,
@@ -572,6 +590,7 @@ def render_travel_wheel_svg(
             if m.body not in ringed:
                 length = text_width(words(m), size)
                 taken.extend((radius - length * k / 10.0, spots[i], size / 2.0) for k in range(11))
+        return list(spots.values())
 
     def words(m):
         if m.label:
@@ -597,7 +616,7 @@ def render_travel_wheel_svg(
     labels([m for n in names for m in marks[n]] + singles, lay.label_gap, outside,
            outside - (lay.ring_outer if ringed else core) - (13.0 if stacked else 5.0),
            lay.label_size, band_label)
-    labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, core + ring_label_length,
+    ring_spots = labels([m for n in ringed for m in marks[n]], lay.ring_label_gap, core + ring_label_length,
            ring_label_length - 5.0, lay.ring_label_size, ring_label)
 
     # -- planet symbols: outside the shared band, and on the rings
@@ -611,22 +630,32 @@ def render_travel_wheel_svg(
                    f"tw-g{drawn.index(body)}" if body in drawn else "tw-text", body)
     _ring_symbols(pen, lay, travel, stacked, edges, marks, drawn, beside)
 
-    # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label.
+    # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label. One
+    # with nothing between it and the center moves in among the rings, on a line from its tick.
     z = lay.zodiac_inner
+    inside = _clear_inside(glyphs, [travel["bodies"][n] for n in ringed], ring_spots) if airy and ringed else []
+    depth = (max(edges[n][1] for n in ringed) + min(edges[n][0] for n in ringed)) / 2.0 if inside else 0.0
     labeled = [m for m in glyphs if show_labels == "all" or (show_labels == "stations" and m.is_station)]
-    for i, _, lon in _spread([(i, m.lon % 360.0) for i, m in enumerate(glyphs)], min_gap=5.2):
+    places = [(i, m.lon % 360.0) for i, m in enumerate(glyphs)]
+    for i, _, lon in [*_spread([p for p in places if p[0] not in inside], min_gap=5.2),
+                      *_spread([p for p in places if p[0] in inside], min_gap=8.5)]:
         m = glyphs[i]
+        r = depth if i in inside else z - 33.0
         where = (f"at {m.label} {_place(m.lon).split()[1]}" if m.what == "at"
                  else f"{m.sentence}, {day_label(m.day)}, {_place(m.lon)}")
         own = drawn.index(m.body) if m.body in drawn else None
         pen.line(pen.at(z, m.lon), pen.at(z - 12.0, lon), "tw-line" if own is None else f"tw-t{own}", 3.0)
-        pen.symbol(pen.at(z - 33.0, lon), m.body, _SYMBOL_ALONE, "tw-text" if own is None else f"tw-g{own}",
+        if i in inside:
+            pen.line(pen.at(z - 12.0, lon), pen.at(r + 21.0, lon), "tw-line" if own is None else f"tw-t{own}", 1.5)
+            taken.append((r, lon, 17.0))
+        pen.symbol(pen.at(r, lon), m.body, _SYMBOL_ALONE, "tw-text" if own is None else f"tw-g{own}",
                    f"{m.body} {where}{house(m.lon)}")
         if m in labeled:
-            pen.radial(z - 58.0, lon, m.label.replace(" to ", " to|").split("|") if m.label
+            pen.radial(r - 25.0, lon, m.label.replace(" to ", " to|").split("|") if m.label
                        else [f"{m.prefix}{day_label(m.day)}", _deg(m.lon)], lay.label_size)
-            taken += [(z - 58.0 - k, lon, 17.0) for k in (15.0, 35.0, 55.0)]
-    outer = _outside_symbols(pen, travel, ringed, edges, marks, drawn, taken, airy)
+            taken += [(r - 25.0 - k, lon, 17.0) for k in (15.0, 35.0, 55.0)]
+    outer = _outside_symbols(pen, travel, ringed, edges, marks, drawn, taken,
+                             _SYMBOL_ALONE if airy else _SYMBOL)
     _ring_symbols(pen, lay, travel, [n for n in ringed if n not in outer], edges, marks, drawn,
                   [*outer.values(), *((m.r, m.lon) for n in outer for m in marks[n])])
 
@@ -792,12 +821,11 @@ def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str],
 
 def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, marks: dict,
                      drawn: list[str], taken: list[tuple[float, float, float]],
-                     always: bool) -> dict[str, tuple[float, float]]:
+                     size: float) -> dict[str, tuple[float, float]]:
     """Each ring planet's symbol just outside its band, near the middle of the arc, where it is
     clear of the other bands, the dots and the labels in ``taken``. A planet with no such place is
-    left for :func:`_ring_symbols`, unless ``always``. Returns where the symbols went."""
+    left for :func:`_ring_symbols`. Returns where the symbols went."""
     placed: dict[str, tuple[float, float]] = {}
-    size = _SYMBOL_ALONE if always else _SYMBOL
     solid = [(*pen.at(r, lon), rad) for r, lon, rad in taken]      # (x, y, radius) of what is in the way
     solid += [(*pen.at(m.r, m.lon), 6.0) for n in ringed for m in marks[n]]
     for n in ringed:
@@ -817,7 +845,7 @@ def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, ma
         spots = [(r1 + out, middle + reach * i / 48.0) for out in (size / 2.0 + 4.0, size / 2.0 + 8.0)
                  for i in range(-48, 49)]
         best = max(spots, key=lambda s: min(clear(s), size / 2.0 + 1.0) - _gap(s[1], middle) / 40.0)
-        if clear(best) < size / 2.0 and not always:
+        if clear(best) < min(size / 2.0, 12.0):
             continue
         placed[n] = best
         solid.append((*pen.at(*best), size / 2.0))

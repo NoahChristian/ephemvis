@@ -267,7 +267,8 @@ ring each, from the outside in. The defaults follow the length of the range:
 
 In a range of 10 days or less, a planet on the outer band that moves less than 8° is drawn as
 its glyph alone, with its degree, or its station if it turns in that time. A tick on the zodiac
-ring marks the exact place, and ℞ after the degree means retrograde throughout.
+ring marks the exact place, and ℞ after the degree means retrograde throughout. A planet with
+nothing between it and the center moves in among the rings, on a line from its tick.
 
 Planets on the outer band that overlap get a lane each, the farthest planet outermost. A ring's
 symbol sits just outside it where there is room, and on it where another ring is in the way.
