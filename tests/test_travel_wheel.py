@@ -243,6 +243,14 @@ def test_birth_planets_sit_inside_the_current_ones(travel, chart):
     assert any(max(birth) < r < now for r in separators)
 
 
+@pytest.mark.parametrize("travel,width", [(YEAR, 24), (YEAR_2020, 24), (MONTH, 19), (WEEK, 24)])
+def test_current_bands_are_wide_over_a_birth_chart(travel, width):
+    svg = _draw(travel, chart=PLACIDUS)
+    for name in ("Venus", "Mercury"):
+        low, high = _radii(svg, name)
+        assert high - low == pytest.approx(width, abs=0.5)
+
+
 def test_a_custom_layout_still_fits_a_birth_chart():
     ET.fromstring(_draw(chart=PLACIDUS, layout=TravelLayout(hub_radius=140, label_size=16)))
 
