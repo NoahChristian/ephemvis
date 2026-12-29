@@ -2,7 +2,7 @@
 
     python tools/make_transit_fixture.py de440s.bsp
 
-Needs openephem with openephem.transits. The birth details are made up.
+Needs openephem 0.9.0 or later. The birth details are made up.
 """
 import json
 import sys
@@ -26,7 +26,7 @@ birth = dict(date=(1990, 5, 15), lat=40.7128, lon=-74.0060, tz="America/New_York
 bodies = [*PLANETS, "TrueNode"]
 for name, clock, system in (("placidus", (14, 30), "Placidus"), ("whole_sign", (14, 30), "WholeSign"),
                             ("unknown_time", "unknown", "Placidus")):
-    chart = assemble(resolve(time=clock, **birth), house_system=system, de440=bsp, bodies=bodies)
+    chart = assemble(resolve(time=clock, **birth), house_system=system, ephemeris_path=bsp, bodies=bodies)
     data[name] = {k: chart[k] for k in ("zodiac", "house_system", "angles", "cusps", "bodies")} | {"warnings": []}
 
 out = Path(__file__).resolve().parent.parent / "tests" / "data" / "transits.json"
