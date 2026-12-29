@@ -70,18 +70,28 @@ def test_rainbow_keeps_each_sign_its_color():
 def test_default_tracks_follow_the_length_of_the_range():
     assert _banded(_draw(YEAR)) == ["Jupiter", "Saturn", "Uranus", "Neptune", "Pluto", "Mars", "Venus", "Mercury"]
     assert set(_banded(_draw(MONTH))) == set(COLORS)                     # all ten
-    assert _banded(_draw(WEEK)) == ["Moon", "Venus", "Mercury", "Sun"]
+    assert set(_banded(_draw(WEEK))) == set(COLORS)
 
 
-def test_week_shows_one_outer_planet_dot():
+def test_week_places_every_outer_planet():
+    """One dot each, with its degree; the planet that turns that week shows its station instead."""
+    tips = _tips(_draw(WEEK))
+    standing = [t.split(" at ")[0] for t in tips if " at " in t]
+    assert standing == ["Mars", "Jupiter", "Saturn", "Neptune", "Pluto"]
+    assert not [t for t in tips if t.split()[0] in OUTER and re.search(r" (start|end),", t)]
+    assert "Uranus" in [t.split(" at ")[0] for t in _tips(_draw(WEEK, show_stations=False)) if " at " in t]
+    assert not [t for t in _tips(_draw(MONTH)) if " at " in t]
+
+
+def test_week_shows_one_outer_station():
     tips = _tips(_draw(WEEK))
     turns = [t for t in tips if "turns" in t and t.split()[0] in OUTER]
     assert turns == ["Uranus turns direct, Feb 8, 1°41′ Gemini, house 11"]
     assert not [t for t in _tips(_draw(WEEK, show_stations=False)) if "turns" in t]
-    # The same when the data left the outer planets out and only marks the station.
+    # Data that leaves the outer planets out still marks the station.
     lean = {**WEEK, "bodies": {n: b for n, b in WEEK["bodies"].items() if n not in OUTER},
             "station_marks": [{"body": "Uranus", **WEEK["bodies"]["Uranus"]["stations"][0]}]}
-    assert _draw(lean) == _draw(WEEK)
+    assert [t for t in _tips(_draw(lean)) if "turns" in t and t.split()[0] in OUTER] == turns
 
 
 def test_caller_chooses_bands_and_rings():
@@ -148,12 +158,27 @@ def test_switches():
     assert len([t for t in _tips(_draw()) if "eclipse" in t]) == 5
     assert not [t for t in _tips(_draw(shade_retrograde=False)) if t.endswith("retrograde")]
     assert len(_texts(_draw(show_labels="none"))) < len(_texts(_draw(show_labels="stations"))) < len(_texts(_draw()))
-    assert _draw(chart=WHOLE).count('stroke-dasharray="2 4"') == len(WHOLE["bodies"])
+    assert _draw(chart=WHOLE, show_key=False).count('stroke-dasharray="2 4"') == len(WHOLE["bodies"])
     assert 'stroke-dasharray="2 4"' not in _draw(chart=WHOLE, show_natal_lines=False)
     assert "#123456" in _draw(colors={"Mars": "#123456"})
     assert "My year" in _texts(_draw(center_label="My year"))
     assert _draw(layout=TravelLayout(hub_radius=140)) != _draw()
-    assert ET.fromstring(_draw(size=500)).get("width") == "500"
+    assert ET.fromstring(_draw(size=500)).get("height") == "500"
+
+
+def test_key_lists_what_the_wheel_shows():
+    plain, birth = _texts(_draw()), _texts(_draw(chart=PLACIDUS))
+    for words in ("Planets", "Mars", "Darker: retrograde", "Start, Jan 1", "End, Dec 31",
+                  "℞ turns retrograde", "D turns direct", "Solar eclipse", "Lunar eclipse"):
+        assert words in plain, words
+    assert "Birth planet" not in plain and "Birth planet" in birth and "Birth angle" in birth
+    assert "Birth angle" not in _texts(_draw(MONTH, chart=UNKNOWN))
+    assert "Solar eclipse" not in _texts(_draw(MONTH)) + _texts(_draw(show_eclipses=False))
+    assert "Slow planet, in its color" in _texts(_draw(WEEK)) and "Slow planet, in its color" not in plain
+    bare = _draw(show_key=False)
+    assert "Planets" not in _texts(bare)
+    root = ET.fromstring(bare)
+    assert root.get("width") == root.get("height") == "1200"
 
 
 def test_auto_theme_carries_light_and_dark():

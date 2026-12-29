@@ -262,10 +262,13 @@ ring each, from the outside in. The defaults follow the length of the range:
 | Range | `bands` | `rings` |
 | --- | --- | --- |
 | Over 45 days | Jupiter to Pluto | Mars, Venus, Mercury |
-| 11 to 45 days | Mars to Pluto | Moon, Venus, Mercury, Sun |
-| 10 days or less | none; a dot for each outer planet that turns | Moon, Venus, Mercury, Sun |
+| 45 days or less | Mars to Pluto | Moon, Venus, Mercury, Sun |
 
-**Look.** `show_eclipses`, `show_stations`, `shade_retrograde`, `show_natal_lines` and
+In a range of 10 days or less, a planet on the outer band barely moves, so it is one dot with
+its degree, or its station if it turns that week.
+
+**Look.** A key to the right of the wheel explains the marks; `size` is the height, and
+`show_key=False` leaves the key out. `show_eclipses`, `show_stations`, `shade_retrograde`, `show_natal_lines` and
 `show_labels` ("all", "stations" or "none") turn parts off. `colors={"Mars": "#e34948"}` changes a
 planet's color and `center_label=` the words in the middle. Sizes and spacing are in
 `TravelLayout`, in units of a 1200-wide drawing:

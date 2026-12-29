@@ -62,6 +62,8 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 _HALF = 600.0                          # TravelLayout units are those of a 1200-wide drawing
 _RING_LABEL = 78.0                     # length of a ring label, from the house ring outward
 _THIN_RING = 10.0                      # a narrower ring cannot be read
+_SHORT = 10                            # days; up to this, a banded planet is one dot, not two
+_KEY_WIDTH = 236.0
 
 
 @dataclass(frozen=True)
@@ -89,10 +91,7 @@ class TravelLayout:
 # -- choosing what to draw -----------------------------------------------------
 
 def _default_tracks(days: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """``(bands, rings)`` for a range this long. Slow planets barely move in a week, so a short
-    range leaves them out and marks only their stations."""
-    if days <= 10:
-        return (), ("Moon", "Venus", "Mercury", "Sun")
+    """``(bands, rings)`` for a range this long."""
     if days <= 45:
         return OUTER, ("Moon", "Venus", "Mercury", "Sun")
     return OUTER[1:], ("Mars", "Venus", "Mercury")
@@ -304,11 +303,12 @@ class _Mark:
     """One dot: a planet's start, end or station."""
 
     body: str
-    what: str                          # start, end, R, D
+    what: str                          # start, end, R, D, or at: where it stands in a short range
     lon: float
     day: date
     r: float = 0.0
     r_in: float = 0.0                  # inner edge of its band, where the leader leaves
+    label: str = ""                    # in place of the date and degree
 
     @property
     def is_station(self) -> bool:
@@ -334,19 +334,28 @@ def _marks(name: str, body: dict, start: date, end: date, stations: bool) -> lis
     return out
 
 
+def _standing(name: str, body: dict, day: date) -> _Mark:
+    """A planet that barely moves: one dot mid-arc, with its degree, or both ends if they differ
+    by a quarter degree or more."""
+    a, b = body["start_lon"], body["end_lon"]
+    label = _deg(a) if _gap(a, b) < 0.25 else f"{_deg(a)} to {_deg(b)}"
+    return _Mark(name, "at", (body["low"] + body["high"]) / 2.0, day, label=label)
+
+
 def render_travel_wheel_svg(
         travel: dict, *, rising: str | None = None, chart: dict | None = None,
         bands: Iterable[str] | None = None, rings: Iterable[str] | None = None,
         layout: TravelLayout | None = None, show_eclipses: bool = True, show_stations: bool = True,
         shade_retrograde: bool = True, show_natal_lines: bool = True, show_labels: str = "all",
-        show_warnings: bool = True, colors: dict | None = None, center_label: str | None = None,
+        show_key: bool = True, show_warnings: bool = True, colors: dict | None = None, center_label: str | None = None,
         title: str | None = None, theme: str = "auto", size: int = 1200) -> str:
     """Draw a ``travel()`` dict as a wheel and return the SVG.
 
     Pass exactly one of ``rising``, a sign name that becomes house 1 (whole-sign), or ``chart``, an
     ``assemble()`` dict whose cusps and planets are drawn. ``bands`` lists the planets that share
     the outer band and ``rings`` those with a ring each, from the outside in; leave either out for a
-    choice that suits the length of the range. ``show_labels`` is "all", "stations" or "none".
+    choice that suits the length of the range. ``size`` is the height; the key adds to the width.
+    ``show_labels`` is "all", "stations" or "none".
     ``colors`` maps a planet to a hex color. ``layout`` holds the sizes. The default theme follows
     the viewer's light or dark setting."""
     if (rising is None) == (chart is None):
@@ -441,6 +450,10 @@ def render_travel_wheel_svg(
         for a, b in body["retrograde"] if shade_retrograde else ():
             pen.arc(r0, r1, a, b, f"tw-r{cls}", f"{n} retrograde")
         marks[n] = _marks(n, body, start, end, show_stations)
+        if n in names and days <= _SHORT:
+            # Two dots would sit on top of each other. A station that week says where it is;
+            # otherwise one dot does.
+            marks[n] = [m for m in marks[n] if m.is_station] or [_standing(n, body, start)]
         step = (r1 - r0) / 3.0 if r1 - r0 >= 15.0 else 0.0     # start and end part when they meet
         for m in marks[n]:
             m.r = (r0 + r1) / 2.0 + {"start": step, "end": -step}.get(m.what, 0.0)
@@ -450,9 +463,6 @@ def render_travel_wheel_svg(
     singles: list[_Mark] = []
     if show_stations:
         found = [s for s in travel.get("station_marks") or () if s["body"] not in drawn]
-        if bands is None and days <= 10:
-            found += [{**s, "body": n} for n in OUTER if n in travel["bodies"] and n not in drawn
-                      for s in travel["bodies"][n]["stations"]]
         middle = lay.band_outer - lay.band_width / 2.0
         singles = [_Mark(s["body"], "R" if s["kind"] == "R" else "D", s["lon"],
                          date.fromisoformat(s["date"]), middle, middle - lay.dot_radius) for s in found]
@@ -469,12 +479,18 @@ def render_travel_wheel_svg(
             pen.line(*ends)
         for m in items:
             r0, r1 = edges.get(m.body, (0.0, 99.0))
+            if m.what == "at":
+                pen.dot(pen.at(m.r, m.lon), min(lay.dot_radius * 1.4, (r1 - r0) / 2.0),
+                        f"tw-p{drawn.index(m.body)}", f"{m.body} at {m.label} {_place(m.lon).split()[1]}{house(m.lon)}")
+                continue
             pen.dot(pen.at(m.r, m.lon), min(lay.dot_radius, max(3.4, (r1 - r0) * 0.4)), _DOT_CLASS[m.what],
                     f"{m.body} {m.sentence}, {day_label(m.day)}, {_place(m.lon)}{house(m.lon)}")
         for i, m in enumerate(shown):
             draw(m, radius, spots[i], size)
 
     def words(m):
+        if m.label:
+            return m.label
         when = f"{m.prefix}{day_label(m.day)}"
         return f"☿ {when}" if m.body in ringed else f"{when} · {_deg(m.lon)}"
 
@@ -519,13 +535,62 @@ def render_travel_wheel_svg(
         pen.out.append(_warn_badge(warnings, x=half - 36.0, y=-half + 36.0, scale=1.5))
 
     full = 2.0 * half
-    head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {full:.0f} {full:.0f}" '
-            f'width="{size}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
+    wide = full
+    if show_key:
+        wide += _KEY_WIDTH
+        shown = [m.what for ms in marks.values() for m in ms] + [m.what for m in singles]
+        backward = [i for i, n in enumerate(drawn) if travel["bodies"][n]["retrograde"]]
+        _draw_key(pen, half, drawn, shown, backward if shade_retrograde else [],
+                  [e["body"] for e in travel.get("eclipses") or []] if show_eclipses else [],
+                  chart is not None and show_natal_lines, bool(angles), day_label(start), day_label(end))
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-half:.0f} {-half:.0f} {wide:.0f} {full:.0f}" '
+            f'width="{size * wide / full:.0f}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
             f'aria-label="{_esc(title or "planet travel, " + " ".join(_range_label(start, end)) + ", " + label)}">')
-    ground = (f'<rect x="{-half:.0f}" y="{-half:.0f}" width="{full:.0f}" height="{full:.0f}" '
+    ground = (f'<rect x="{-half:.0f}" y="{-half:.0f}" width="{wide:.0f}" height="{full:.0f}" '
               f'fill="url(#bggrad-{SCOPE})"/>')
     return scope_svg(head + _theme_markup(theme, 760) + _styles(theme, drawn, extra) + ground
                      + "".join(pen.out) + "</svg>")
+
+
+def _draw_key(pen: _Pen, left: float, drawn: list[str], dots: list[str], backward: list[int],
+              eclipses: list[str], natal: bool, angles: bool, first: str, last: str) -> None:
+    """What each mark means, to the right of the wheel. It lists only what the wheel shows."""
+    groups: list[tuple[str, list[tuple[str, str, str]]]] = []      # (heading, [(mark, class, words)])
+    planets = [("band", f"tw-p{i}", n) for i, n in enumerate(drawn)]
+    if backward:
+        planets.append(("band", f"tw-r{backward[0]}", "Darker: retrograde"))
+    groups.append(("Planets", planets))
+    groups.append(("Dots", [("dot", cls, words) for what, cls, words in (
+        ("start", "tw-start", f"Start, {first}"), ("end", "tw-end", f"End, {last}"),
+        ("at", "tw-p0", "Slow planet, in its color"), ("R", "tw-rx", "℞ turns retrograde"),
+        ("D", "tw-direct", "D turns direct")) if what in dots]))
+    groups.append(("Eclipses", [("dot", cls, words) for body, cls, words in (
+        ("Sun", "tw-solar", "Solar eclipse"), ("Moon", "tw-lunar", "Lunar eclipse")) if body in eclipses]))
+    birth = [("line", "tw-natal", "Birth planet")] if natal else []
+    groups.append(("Birth chart", birth + ([("dash", "tw-angle", "Birth angle")] if angles else [])))
+    groups = [g for g in groups if g[1]]
+
+    row, gap = 29.0, 20.0
+    y = -(sum(row * (len(rows) + 1) for _, rows in groups) + gap * (len(groups) - 1)) / 2.0 + row / 2.0
+    x = left + 14.0
+    for heading, rows in groups:
+        pen.text((x, y), heading, 19, anchor="start", edge=False)
+        pen.line((x, y + 14.0), (x + _KEY_WIDTH - 40.0, y + 14.0), "tw-edge", 1.0)
+        y += row
+        for mark, cls, words in rows:
+            if mark == "band":
+                pen.out.append(f'<rect x="{x:.1f}" y="{y - 6:.1f}" width="26" height="12" class="{cls}" stroke-width="0.6"/>')
+            elif mark == "dot":
+                pen.dot((x + 13.0, y), 6.0, cls)
+            else:
+                pen.line((x, y), (x + 26.0, y), cls, 1.6, "7 4" if mark == "dash" else "2 4")
+            at = x + 38.0
+            if heading == "Planets" and words in drawn:
+                pen.text((at + 10.0, y), _glyph(words), 22, symbol=True, edge=False)
+                at += 28.0
+            pen.text((at, y), f"<tspan{font_attr(words)}>{_esc(words)}</tspan>", 16, anchor="start", edge=False)
+            y += row
+        y += gap
 
 
 def _glyph(name: str) -> str:
