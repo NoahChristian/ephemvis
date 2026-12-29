@@ -95,6 +95,19 @@ def test_styles_and_ids_are_scoped(name, theme):
     assert "\x00" not in s
 
 
+@pytest.mark.parametrize("name", ["wheel", "biwheel", "travel"])
+@pytest.mark.parametrize("theme", ["prism", "infrared", "rainbow"])
+def test_ring_colors_run_on_from_arc_to_arc(name, theme):
+    """Each arc of a ring starts in the color the one before it ends in, all the way around."""
+    s = ALL[name](theme=theme)
+    for ring in "zh":
+        stops = re.findall(rf'id="halo{ring}-\d+-[^>]+><stop stop-color="(#\w{{6}})"/><stop offset="1" '
+                           r'stop-color="(#\w{6})"', s)
+        assert len(stops) == 36
+        for (_, end), (start, _) in zip(stops, stops[1:] + stops[:1], strict=True):
+            assert all(abs(int(end[i:i + 2], 16) - int(start[i:i + 2], 16)) <= 1 for i in (1, 3, 5))
+
+
 def test_scope_differs_between_charts_and_themes():
     names = {ET.fromstring(s).get("class") for s in (
         ev.render_svg(SAMPLE_CHART, theme="light"), ev.render_svg(SAMPLE_CHART, theme="infrared"),

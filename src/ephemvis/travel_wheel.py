@@ -31,10 +31,10 @@ from .wheel import (
     SYM_FAMILY,
     TXT_FAMILY,
     _dm_round,
+    _halo_ring,
     _house_of_lon,
     _is_wholesign_cusps,
     _lerp_hex,
-    _ring_color,
     _spread,
     _theme_markup,
     _warn_badge,
@@ -278,14 +278,13 @@ class _Pen:
         a = math.radians(180.0 + lon - self.turn)
         return r * math.cos(a), -r * math.sin(a)
 
-    def arc(self, r0, r1, a, b, cls="", tip="", color=""):
+    def arc(self, r0, r1, a, b, cls="", tip=""):
         b = min(b, a + 360.0)
         k = max(2, int((b - a) / 1.5) + 1)
         lons = [a + (b - a) * i / k for i in range(k + 1)]
         pts = " ".join("%.1f,%.1f" % self.at(r1, x) for x in lons)
         pts += " " + " ".join("%.1f,%.1f" % self.at(r0, x) for x in reversed(lons))
-        look = f'fill="{color}" stroke="{color}"' if color else f'class="{cls}"'
-        self.out.append(f'<polygon points="{pts}" {look} stroke-width="0.6">{_tip(tip)}</polygon>')
+        self.out.append(f'<polygon points="{pts}" class="{cls}" stroke-width="0.6">{_tip(tip)}</polygon>')
 
     def circle(self, r, cls, width=1.4):
         self.out.append(f'<circle r="{r:.1f}" fill="none" class="{cls}" stroke-width="{width}"/>')
@@ -479,11 +478,9 @@ def render_travel_wheel_svg(
     hub_in = lay.hub_radius - lay.hub_width
 
     # -- the zodiac and house rings
-    for r0, r1 in ((lay.zodiac_inner, lay.zodiac_outer), (hub_in, lay.hub_radius)):
+    for band, r0, r1 in (("z", lay.zodiac_inner, lay.zodiac_outer), ("h", hub_in, lay.hub_radius)):
         if pal.get("halo"):
-            for i in range(120):
-                pen.arc(r0, r1, i * 3.0, i * 3.0 + 3.0,
-                        color=_ring_color(pal, theme, 180.0 + i * 3.0 + 1.5 - pen.turn, pen.turn))
+            pen.out.append(_halo_ring(band, 0.0, 0.0, r0, r1, pal, theme, pen.turn))
         else:
             pen.arc(r0, r1, 0.0, 360.0, "tw-plain")
         for r in (r0, r1):

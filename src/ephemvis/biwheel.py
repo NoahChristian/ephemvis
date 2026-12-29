@@ -43,8 +43,8 @@ from .wheel import (
     SIGN_GLYPHS,
     _dm_round,
     _dms_round,
+    _halo_ring,
     _is_wholesign_cusps,
-    _ring_color,
     _spread,
     _theme_markup,
     _warn_badge,
@@ -150,11 +150,6 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
         a = math.radians(180.0 + (lon - rot_ref))
         return cx + r * math.cos(a), cy - r * math.sin(a)
 
-    def sp(r, deg):
-        """Screen-space polar (independent of rotation) for halo bands."""
-        a = math.radians(deg)
-        return cx + r * math.cos(a), cy - r * math.sin(a)
-
     P = []
     P.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
              f'width="{size}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
@@ -164,17 +159,8 @@ def render_biwheel_svg(inner_chart: dict, outer_chart: dict, *,
 
     ring_radii = (r_out, Z, r_mid, r_hnum_out, r_hub)
     if apal.get("halo"):
-        N = 120
-        for rin, rout in ((Z, r_out), (r_hub, r_hnum_out)):
-            for sgi in range(N):
-                a0, a1 = 360.0 * sgi / N, 360.0 * (sgi + 1) / N
-                col = _ring_color(apal, theme, (a0 + a1) / 2.0, rot_ref)
-                x1, y1 = sp(rout, a0)
-                x2, y2 = sp(rout, a1)
-                x3, y3 = sp(rin, a1)
-                x4, y4 = sp(rin, a0)
-                P.append(f'<polygon points="{x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} '
-                         f'{x3:.1f},{y3:.1f} {x4:.1f},{y4:.1f}" fill="{col}"/>')
+        for band, rin, rout in (("z", Z, r_out), ("h", r_hub, r_hnum_out)):
+            P.append(_halo_ring(band, cx, cy, rin, rout, apal, theme, rot_ref))
         for r in ring_radii:
             P.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" '
                      f'fill="none" stroke="rgba(38,44,60,.28)" stroke-width="1.4"/>')

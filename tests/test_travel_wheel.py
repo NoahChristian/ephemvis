@@ -70,9 +70,9 @@ def test_rainbow_keeps_each_sign_its_color():
     """0 Aries is red whichever sign is rising."""
     def at_aries(rising):
         svg = _draw(rising=rising, theme="rainbow")
-        # The first slice drawn on the zodiac ring is the one that starts at 0 Aries.
-        return re.search(r'<polygon points="[^"]+" fill="(#\w{6})"', svg)[1]
-    assert at_aries("Leo") == at_aries("Capricorn") == "#f6908e"
+        # The first arc of the zodiac ring starts at 0 Aries.
+        return re.search(r'id="haloz-0-[^>]+><stop stop-color="(#\w{6})"', svg)[1]
+    assert at_aries("Leo") == at_aries("Capricorn") == "#f68e8e"
 
 
 # -- which planets

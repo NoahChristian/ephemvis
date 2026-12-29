@@ -293,6 +293,34 @@ def _ring_color(pal, theme, screen_deg, rot_ref):
     return _conic(screen_deg / 360.0 + turn, pal["ring"])
 
 
+def _halo_ring(key, cx, cy, r0, r1, pal, theme, rot_ref):
+    """A ring between two radii whose color sweeps smoothly around it, as SVG markup. ``key`` tells
+    this ring's gradient ids from those of the drawing's other rings.
+
+    SVG has no gradient that runs around a circle, so this is 36 arcs, each with a straight gradient
+    along its chord. Each arc runs on a little under the next, or the ground would show as a hairline
+    at every joint. The arcs start at 0 Aries, so a rainbow's corner colors fall on the joints."""
+    step, under = 10.0, 0.4
+
+    def at(r, deg):
+        a = math.radians(deg)
+        return "%.2f" % (cx + r * math.cos(a)), "%.2f" % (cy - r * math.sin(a))
+
+    grads, arcs = [], []
+    for i in range(36):
+        a = 180.0 - rot_ref + i * step
+        b, end = a + step, a + step + under
+        ident = f"halo{key}-{i}-{SCOPE}"
+        (gx1, gy1), (gx2, gy2) = at((r0 + r1) / 2.0, a), at((r0 + r1) / 2.0, b)
+        grads.append(f'<linearGradient id="{ident}" gradientUnits="userSpaceOnUse" x1="{gx1}" y1="{gy1}" '
+                     f'x2="{gx2}" y2="{gy2}"><stop stop-color="{_ring_color(pal, theme, a, rot_ref)}"/>'
+                     f'<stop offset="1" stop-color="{_ring_color(pal, theme, b, rot_ref)}"/></linearGradient>')
+        p1, p2, p3, p4 = (" ".join(at(r, d)) for r, d in ((r1, a), (r1, end), (r0, end), (r0, a)))
+        arcs.append(f'<path d="M{p1}A{r1:.1f} {r1:.1f} 0 0 0 {p2}L{p3}A{r0:.1f} {r0:.1f} 0 0 1 {p4}Z" '
+                    f'fill="url(#{ident})"/>')
+    return "<defs>" + "".join(grads) + "</defs>" + "".join(arcs)
+
+
 def _defs(pal):
     b0, b1 = pal["bg"]
     r0, r1, r2 = pal["ring"]
@@ -468,11 +496,6 @@ def render_svg(chart: dict, size: int = 760, theme: str = "auto",
         a = math.radians(180.0 + (lon - rot_ref))
         return cx + r * math.cos(a), cy - r * math.sin(a)
 
-    def sp(r, deg):
-        """Screen-space polar (independent of the chart's rotation) for halo bands."""
-        a = math.radians(deg)
-        return cx + r * math.cos(a), cy - r * math.sin(a)
-
     P = []  # svg fragments
     P.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
              f'width="{size}" height="{size}" class="{SCOPE}" style="cursor:default" role="img" '
@@ -484,17 +507,8 @@ def render_svg(chart: dict, size: int = 760, theme: str = "auto",
     if apal.get("halo"):
         # fill the zodiac band and the house-number band with an angular sweep of
         # the ring stops (a true "halo" around the wheel), then outline the edges.
-        N = 120
-        for rin, rout in ((r_zod_in, r_out), (r_hub, r_hnum_out)):
-            for sgi in range(N):
-                a0, a1 = 360.0 * sgi / N, 360.0 * (sgi + 1) / N
-                col = _ring_color(apal, theme, (a0 + a1) / 2.0, rot_ref)
-                x1, y1 = sp(rout, a0)
-                x2, y2 = sp(rout, a1)
-                x3, y3 = sp(rin, a1)
-                x4, y4 = sp(rin, a0)
-                P.append(f'<polygon points="{x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} '
-                         f'{x3:.1f},{y3:.1f} {x4:.1f},{y4:.1f}" fill="{col}"/>')
+        for band, rin, rout in (("z", r_zod_in, r_out), ("h", r_hub, r_hnum_out)):
+            P.append(_halo_ring(band, cx, cy, rin, rout, apal, theme, rot_ref))
         for r in (r_out, r_zod_in, r_hnum_out, r_hub):
             P.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" '
                      f'fill="none" stroke="rgba(38,44,60,.28)" stroke-width="1.4"/>')

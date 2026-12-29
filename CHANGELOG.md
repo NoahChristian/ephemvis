@@ -14,6 +14,10 @@ All notable changes to **ephemvis** are documented here. The format follows
 - **`rainbow` and `rainbow-dark` themes**, for every chart. On wheels the ring color follows the
   zodiac, so each sign keeps its color whatever is rising.
 
+### Changed
+- **Smooth ring colors** on the wheel and bi-wheel, in the themes with a colored ring. The ring was
+  120 flat slices, with visible steps and hairlines between them; it is now drawn with gradients.
+
 ## [0.7.1] — 2026-12-25
 
 ### Fixed
