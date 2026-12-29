@@ -15,6 +15,7 @@ import pytest
 from test_snapshots import SNAP_THEMES, _check
 
 from ephemvis import PALETTES, TravelLayout, render_travel_wheel_svg
+from ephemvis._fontdata import GLYPH_METRICS
 from ephemvis.travel_wheel import (
     COLORS,
     COLORS_DARK,
@@ -183,6 +184,18 @@ def test_ring_symbols_go_outside_where_there_is_room():
     assert outside(year, "Mars") and outside(year, "Venus")
     assert not outside(year, "Mercury")                     # Venus circles the whole wheel around it
     assert outside(_draw(MONTH), "Moon")
+
+
+@pytest.mark.parametrize("travel,names", [(YEAR, ["Mars", "Venus", *OUTER[1:]]), (WEEK, list(COLORS))])
+@pytest.mark.parametrize("who", [{"rising": "Leo"}, {"chart": PLACIDUS}])
+def test_symbols_beside_the_bands_are_drawn_the_same_height(travel, names, who):
+    svg = _draw(travel, **who)
+    heights = []
+    for name in names:
+        t = _symbol(svg, name)
+        _, low, high, _, _ = GLYPH_METRICS[ord("".join(s for s in t.itertext() if s != t[0].text)[0])]
+        heights.append(float(t.get("font-size")) * (high - low))
+    assert max(heights) - min(heights) < 0.2
 
 
 # -- color

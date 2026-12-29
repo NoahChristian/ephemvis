@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
+from ._fontdata import GLYPH_METRICS
 from ._svg import SCOPE, font_attr, scope_svg, text_width
 from ._svg import esc as _esc
 from .wheel import (
@@ -65,6 +66,8 @@ _THIN_RING = 10.0                      # a narrower ring cannot be read
 _SHORT = 10                            # days; up to this, a banded planet that moves less than
 _STILL = 8.0                           # this many degrees is drawn as its glyph alone
 _KEY_WIDTH = 236.0
+_SYMBOL = 24.0                         # drawn height of a planet's symbol beside its band
+_SYMBOL_ALONE = 29.0                   # and in a short range, where symbols stand alone
 _FAR_TO_NEAR = ("Pluto", "Neptune", "Uranus", "Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon")
 _LANE = 20.0                           # width of a lane, where planets on the band overlap
 _LANE_GAP = 4.0
@@ -309,6 +312,16 @@ class _Pen:
                         f'dominant-baseline="central" font-family="{SYM_FAMILY if symbol else TXT_FAMILY}" '
                         f'font-size="{size:.1f}" class="{cls}"{halo}>'
                         f'{_tip(tip)}{spans}</text>')
+
+    def symbol(self, p, name, height, cls, tip="", edge=True):
+        """A planet's symbol, ``height`` tall as drawn. At one font size the font draws Mars a
+        quarter shorter than Jupiter."""
+        _, low, high, _, _ = GLYPH_METRICS.get(ord(PLANET_GLYPHS.get(name, " ")[0]), (0.0,) * 5)
+        if high - low < 0.3:           # not in the font, or set in letters
+            low, high = 0.0, 0.71
+        size = height / (high - low)
+        self.text((p[0], p[1] + ((low + high) / 2.0 - 0.355) * size), _glyph(name), size, symbol=True,
+                  tip=tip, edge=edge, cls=cls)
 
     def radial(self, r, lon, lines, size, *, outward=False, **kw):
         """Text along the radius, always reading left to right. It runs inward from ``r``, or
@@ -597,8 +610,8 @@ def render_travel_wheel_svg(
     for key, _, lon in _spread(middles, min_gap=4.6):
         body = key if key in arcs else singles[int(key)].body
         beside.append(((lay.band_outer + lay.zodiac_inner) / 2.0 + 2.0, lon))
-        pen.text(pen.at(*beside[-1]), _glyph(body), 32, symbol=True, tip=body,
-                 cls=f"tw-g{drawn.index(body)}" if body in drawn else "tw-text")
+        pen.symbol(pen.at(*beside[-1]), body, _SYMBOL,
+                   f"tw-g{drawn.index(body)}" if body in drawn else "tw-text", body)
     _ring_symbols(pen, lay, travel, stacked, edges, marks, drawn, beside)
 
     # A glyph alone: a tick on the zodiac ring at its true degree, the glyph, then its label.
@@ -610,8 +623,8 @@ def render_travel_wheel_svg(
                  else f"{m.sentence}, {day_label(m.day)}, {_place(m.lon)}")
         own = drawn.index(m.body) if m.body in drawn else None
         pen.line(pen.at(z, m.lon), pen.at(z - 12.0, lon), "tw-line" if own is None else f"tw-t{own}", 3.0)
-        pen.text(pen.at(z - 33.0, lon), _glyph(m.body), 40, symbol=True, tip=f"{m.body} {where}{house(m.lon)}",
-                 cls="tw-text" if own is None else f"tw-g{own}")
+        pen.symbol(pen.at(z - 33.0, lon), m.body, _SYMBOL_ALONE, "tw-text" if own is None else f"tw-g{own}",
+                   f"{m.body} {where}{house(m.lon)}")
         if m in labeled:
             pen.radial(z - 58.0, lon, m.label.replace(" to ", " to|").split("|") if m.label
                        else [f"{m.prefix}{day_label(m.day)}", _deg(m.lon)], lay.label_size)
@@ -699,8 +712,7 @@ def _draw_key(pen: _Pen, left: float, drawn: list[str], dots: list[str],
                 pen.line((x, y), (x + 26.0, y), cls, 1.6, "7 4" if mark == "dash" else "2 4")
             at = x + 38.0
             if heading == "Planets" and words in drawn:
-                pen.text((at + 10.0, y), _glyph(words), 22, symbol=True, edge=False,
-                         cls=f"tw-g{drawn.index(words)}")
+                pen.symbol((at + 10.0, y), words, 16.0, f"tw-g{drawn.index(words)}", edge=False)
                 at += 28.0
             pen.text((at, y), f"<tspan{font_attr(words)}>{_esc(words)}</tspan>", 16, anchor="start", edge=False)
             y += row
@@ -738,9 +750,11 @@ def _draw_natal(pen: _Pen, lay: TravelLayout, chart: dict, angles: dict, core: f
         pen.line(pen.at(core, lon), pen.at(core - 9.0, spots[i]), "tw-line" if own is None else f"tw-t{own}", 2.0)
         nice = _NICE_NAMES.get(name, name)
         star = (chart.get("bodies") or {}).get(name, {}).get("kind") == "star"
-        pen.text(pen.at(core - 24.0, spots[i]), _esc(name) if angle else "✦" if star else _glyph(name),
-                 15 if angle else 27, symbol=not angle, cls="tw-birth" if own is None else f"tw-b{own}",
-                 tip=f"Birth {nice}, {_place(lon)}{house(lon)}")
+        at, tip = pen.at(core - 24.0, spots[i]), f"Birth {nice}, {_place(lon)}{house(lon)}"
+        if angle or star:
+            pen.text(at, _esc(name) if angle else "✦", 15 if angle else 27, symbol=star, cls="tw-birth", tip=tip)
+        else:
+            pen.symbol(at, name, 19.5, "tw-birth" if own is None else f"tw-b{own}", tip)
         text = _deg(lon) + (" ℞" if retro else "")
         room = core - 41.0 - hub - 4.0
         pen.radial(core - 41.0, spots[i], text, min(14.0, 14.0 * room / text_width(text, 14.0)), cls="tw-birth")
@@ -776,7 +790,7 @@ def _ring_symbols(pen: _Pen, lay: TravelLayout, travel: dict, ringed: list[str],
         placed.append((r, best))
         p = pen.at(r, best)
         pen.dot(p, disc, f"tw-s{drawn.index(n)}", n, 2.5)
-        pen.text(p, _glyph(n), disc * 1.5, symbol=True, edge=False, tip=n, cls=f"tw-g{drawn.index(n)}")
+        pen.symbol(p, n, disc * 1.1, f"tw-g{drawn.index(n)}", n, edge=False)
 
 
 def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, marks: dict,
@@ -786,7 +800,7 @@ def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, ma
     clear of the other bands, the dots and the labels in ``taken``. A planet with no such place is
     left for :func:`_ring_symbols`, unless ``always``. Returns where the symbols went."""
     placed: dict[str, tuple[float, float]] = {}
-    size = 30.0
+    size = _SYMBOL_ALONE if always else _SYMBOL
     solid = [(*pen.at(r, lon), rad) for r, lon, rad in taken]      # (x, y, radius) of what is in the way
     solid += [(*pen.at(m.r, m.lon), 6.0) for n in ringed for m in marks[n]]
     for n in ringed:
@@ -803,13 +817,14 @@ def _outside_symbols(pen: _Pen, travel: dict, ringed: list[str], edges: dict, ma
             return min(math.hypot(x - u, y - v) - rad for u, v, rad in solid)
 
         middle, reach = (low + high) / 2.0, max((high - low) / 2.0, 1.0) + 8.0
-        spots = [(r1 + out, middle + reach * i / 48.0) for out in (15.0, 20.0) for i in range(-48, 49)]
-        best = max(spots, key=lambda s: min(clear(s), 13.0) - _gap(s[1], middle) / 40.0)
-        if clear(best) < 12.0 and not always:
+        spots = [(r1 + out, middle + reach * i / 48.0) for out in (size / 2.0 + 4.0, size / 2.0 + 8.0)
+                 for i in range(-48, 49)]
+        best = max(spots, key=lambda s: min(clear(s), size / 2.0 + 1.0) - _gap(s[1], middle) / 40.0)
+        if clear(best) < size / 2.0 and not always:
             continue
         placed[n] = best
         solid.append((*pen.at(*best), size / 2.0))
-        pen.text(pen.at(*best), _glyph(n), size, symbol=True, tip=n, cls=f"tw-g{drawn.index(n)}")
+        pen.symbol(pen.at(*best), n, size, f"tw-g{drawn.index(n)}", n)
     return placed
 
 
